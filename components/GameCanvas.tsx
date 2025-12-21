@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Note, LevelData, GameSettings, BASE_APPROACH_RATE, HIT_WINDOW_PERFECT, HIT_WINDOW_GOOD, LEAD_IN_TIME, Judgment, GameResult } from '../types';
 import { audioService } from '../services/audioService';
-import { Button } from './Button';
+import { HUD } from './HUD';
+import { PauseMenu } from './PauseMenu';
 
 interface GameCanvasProps {
   level: LevelData;
@@ -423,77 +424,23 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
       />
 
       {isPaused && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="bg-[#0a0a12] border border-[#00f3ff] p-8 max-w-sm w-full relative clip-path-polygon shadow-[0_0_50px_rgba(0,243,255,0.2)]">
-            <h2 className="text-3xl font-black text-center text-white mb-8 tracking-widest italic uppercase drop-shadow-[0_0_10px_#00f3ff]">System Paused</h2>
-            <div className="flex flex-col gap-4">
-              <Button onClick={togglePause}>Resume Mission</Button>
-              <Button variant="secondary" onClick={startGame}>Restart Sector</Button>
-              <Button variant="danger" onClick={onExit}>Abort Mission</Button>
-            </div>
-          </div>
-        </div>
+        <PauseMenu 
+          onResume={togglePause} 
+          onRestart={startGame} 
+          onExit={onExit} 
+        />
       )}
 
-      {/* HUD Overlay */}
-      <div className={`absolute top-0 left-0 w-full h-full pointer-events-none z-20 flex flex-col justify-between p-8 max-w-4xl mx-auto left-0 right-0 transition-opacity duration-200 ${isPaused ? 'opacity-20 blur-sm' : 'opacity-100'}`}>
-        
-        {/* Top Bar */}
-        <div className="flex justify-between items-start">
-          <div className="flex flex-col">
-            <h1 className="text-4xl font-bold font-mono text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
-              {scoreRef.current.score.toString().padStart(7, '0')}
-            </h1>
-            <span className="text-sm text-cyan-400 tracking-widest uppercase">Score</span>
-          </div>
-          <div className="text-right">
-            <h2 className="text-2xl font-bold text-white tracking-wider">{level.title}</h2>
-            <span className="text-xs text-gray-400 uppercase tracking-[0.2em]">{level.difficulty}</span>
-          </div>
-        </div>
-
-        {/* Center Judgment Area */}
-        <div className="absolute top-1/3 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center">
-          {settings.showCombo && hudState.combo > 1 && (
-             <div className="text-6xl font-bold font-mono text-white animate-pulse drop-shadow-[0_0_15px_#00f3ff]">
-               {hudState.combo}
-               <div className="text-sm text-cyan-300 tracking-widest font-normal mt-[-10px]">COMBO</div>
-             </div>
-          )}
-          
-          {settings.showJudgment && hudState.judgment !== Judgment.NONE && (
-            <div className="mt-8 flex flex-col items-center">
-                <div className={`text-4xl font-black tracking-widest uppercase transition-all duration-100 transform scale-110 
-                ${hudState.judgment === Judgment.PERFECT ? 'text-[#ff00ff] drop-shadow-[0_0_20px_#ff00ff]' : 
-                    hudState.judgment === Judgment.GOOD ? 'text-[#00f3ff] drop-shadow-[0_0_20px_#00f3ff]' : 
-                    'text-red-500 drop-shadow-[0_0_10px_red]'}`}>
-                {hudState.judgment}
-                </div>
-                {/* Fast/Slow Indicator */}
-                {settings.showFastSlow && hudState.judgment !== Judgment.PERFECT && hudState.judgment !== Judgment.MISS && (
-                    <div className={`text-xs font-mono mt-1 ${hudState.timingDiff < 0 ? 'text-blue-400' : 'text-orange-400'}`}>
-                        {hudState.timingDiff < 0 ? 'EARLY' : 'LATE'}
-                    </div>
-                )}
-            </div>
-          )}
-        </div>
-
-        {/* Bottom Controls */}
-        <div className="flex justify-between items-end pointer-events-auto">
-          <button onClick={togglePause} className="text-xs text-gray-500 hover:text-white border border-gray-800 hover:border-white px-4 py-2 transition-colors uppercase tracking-widest">
-            Pause (ESC)
-          </button>
-          
-          <div className="flex gap-4">
-            {settings.keyBindings.map((k, i) => (
-              <div key={i} className="w-12 h-12 border border-gray-700 flex items-center justify-center text-gray-500 font-mono text-xl uppercase">
-                {k}
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      <HUD 
+        score={hudState.score}
+        combo={hudState.combo}
+        judgment={hudState.judgment}
+        timingDiff={hudState.timingDiff}
+        level={level}
+        settings={settings}
+        isPaused={isPaused}
+        onPause={togglePause}
+      />
     </div>
   );
 };

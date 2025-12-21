@@ -167,4 +167,78 @@ const digitalRain = generateTrack("Digital Rain", 140, "Expert", 24, (bar) => {
     return notes;
 });
 
-export const PRESET_LEVELS = [neonPulse, cyberSprint, digitalRain];
+// 4. BEETHOVEN VIRUS (Classic Remix)
+const beethovenVirus = generateTrack("Beethoven Virus", 162, "Expert+", 32, (bar) => {
+    const notes: Note[] = [];
+    const secPerBeat = 60 / 162;
+    
+    // Structure based on the famous rhythm game version
+    // High speed streams (16th notes) and trills
+    
+    const steps = 4; // 16th notes (4 per beat)
+    
+    // Pattern sections
+    const isIntro = bar < 4;
+    const isBuildUp = bar >= 4 && bar < 12;
+    const isTrillSection = bar >= 12 && bar < 20;
+    const isClimax = bar >= 20;
+
+    for (let i = 0; i < 16; i++) { // 16 steps per bar
+        const time = i * (secPerBeat / 4);
+        
+        if (isIntro) {
+            // Strong chords on beat
+            if (i % 4 === 0) {
+                notes.push({ id: `bv-intro-${i}`, time: time, column: 0, duration: 0 });
+                notes.push({ id: `bv-intro-${i}-2`, time: time, column: 3, duration: 0 });
+            }
+            // Filler on off-beat
+            if (i % 4 === 2 && bar % 2 === 1) {
+                 notes.push({ id: `bv-intro-f-${i}`, time: time, column: 1, duration: 0 });
+                 notes.push({ id: `bv-intro-f-${i}-2`, time: time, column: 2, duration: 0 });
+            }
+        } 
+        else if (isBuildUp) {
+            // The famous run: 16th notes constant stream
+            // Pattern: ZigZag with slight variations
+            let col = 0;
+            // 0 1 2 3 2 1 0 1 ...
+            const seq = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 1, 2, 3];
+            // Invert every other bar
+            col = (bar % 2 === 0) ? seq[i] : (3 - seq[i]);
+            
+            notes.push({ id: `bv-run-${i}`, time: time, column: col as 0|1|2|3, duration: 0 });
+        }
+        else if (isTrillSection) {
+            // One hand holds/beats, other hand trills
+            // Beat 0: Chord
+            if (i === 0) {
+                 notes.push({ id: `bv-trill-c-${i}`, time: time, column: 0, duration: 0 });
+                 notes.push({ id: `bv-trill-c-${i}-2`, time: time, column: 3, duration: 0 });
+            }
+            
+            // Fast trill in middle lanes 1-2-1-2...
+            if (i % 2 === 0) { // 8th notes trill speed effectively doubled by tempo
+                 const trillCol = (i % 4 === 0) ? 1 : 2;
+                 notes.push({ id: `bv-trill-${i}`, time: time, column: trillCol as 0|1|2|3, duration: 0 });
+            }
+        }
+        else if (isClimax) {
+            // Full stream chaos + chords on strong beats
+            const seq = [0, 1, 2, 3, 0, 1, 2, 3, 3, 2, 1, 0, 3, 2, 1, 0];
+            const col = seq[i];
+            
+            notes.push({ id: `bv-max-${i}`, time: time, column: col as 0|1|2|3, duration: 0 });
+            
+            // Add accent chord on beat 1 and 3
+            if (i === 0 || i === 8) {
+                const accentCol = (col + 2) % 4;
+                notes.push({ id: `bv-max-c-${i}`, time: time, column: accentCol as 0|1|2|3, duration: 0 });
+            }
+        }
+    }
+
+    return notes;
+});
+
+export const PRESET_LEVELS = [neonPulse, cyberSprint, digitalRain, beethovenVirus];
