@@ -3,7 +3,7 @@ import { GameCanvas } from './components/GameCanvas';
 import { SettingsScreen } from './components/SettingsScreen';
 import { MainMenu } from './components/MainMenu';
 import { ResultsScreen } from './components/ResultsScreen';
-import { generateLevel } from './services/geminiService';
+import { generateLevel } from './services/proceduralLevelService';
 import { LevelData, GameResult, ScreenState, GameSettings, DEFAULT_SETTINGS } from './types';
 
 // Default starter level
@@ -67,7 +67,7 @@ const App: React.FC = () => {
       {isGenerating && (
          <div className="fixed inset-0 z-50 bg-[#050508]/80 backdrop-blur-sm flex flex-col items-center justify-center font-mono cursor-wait">
             <div className="text-[#00f3ff] animate-pulse text-2xl font-bold tracking-widest">
-               SYNTHESIZING PATTERN...
+               GENERATING PATTERN...
             </div>
             <div className="mt-4 w-48 h-1 bg-gray-800 overflow-hidden">
                <div className="h-full bg-[#00f3ff] animate-progress-indeterminate"></div>

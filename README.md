@@ -1,20 +1,52 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# NeonFlow Rhythm
 
-# Run and deploy your AI Studio app
+NeonFlow Rhythm is a cyberpunk-styled 4-key rhythm game built with React and Vite.
+It includes preset tracks, local procedural chart generation, keyboard timing,
+hold notes, scoring, calibration, and a neon arcade interface.
 
-This contains everything you need to run your app locally.
+## Features
 
-View your app in AI Studio: https://ai.studio/apps/drive/1sOeDaK3a9_V1k7bbsw-DPaTokg1al-JJ
+- 4-lane rhythm gameplay with tap and hold notes
+- Built-in preset charts across multiple difficulties
+- Local procedural chart generation for quick replay variety
+- Timing calibration, scroll speed, lane opacity, and hit sound settings
+- Web Audio based timing and feedback
+- Static build ready for GitHub Pages
 
-## Run Locally
+## Controls
 
-**Prerequisites:**  Node.js
+Use `D`, `F`, `J`, and `K` for the four lanes.
 
+## Local Development
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Prerequisites: Node.js 20 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Build the production version:
+
+```bash
+npm run build
+```
+
+Preview the production build locally:
+
+```bash
+npm run preview
+```
+
+## Deployment
+
+This repository is configured to deploy the Vite production build to GitHub Pages
+through GitHub Actions. Pushes to `main` run the workflow in
+`.github/workflows/deploy-pages.yml`.
+
+In the repository settings, set GitHub Pages to use **GitHub Actions** as the
+deployment source.
+
+## License
+
+MIT License. See [LICENSE](LICENSE).
