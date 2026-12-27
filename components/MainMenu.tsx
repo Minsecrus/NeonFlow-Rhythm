@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BestScore } from './BestScore';
 import { Button } from './Button';
 import { useFileDrop } from './useFileDrop';
 import { useTouchScreen } from './useTouchScreen';
 import { LevelData } from '../types';
 import { PRESET_LEVELS } from '../services/presetLevels';
 import { DEMO_SONGS, type DemoSong } from '../services/demoSongs';
+import { bestOf, forgetSong } from '../services/records';
 import { deleteSong, listSongs, type ImportedSong } from '../services/songStore';
 
 interface MainMenuProps {
@@ -38,9 +40,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   }, []);
 
   const handleDelete = async (song: ImportedSong) => {
-    if (!window.confirm(`Remove "${song.title}" from this browser? The original file is not touched.`)) return;
+    if (!window.confirm(`Remove "${song.title}" and its best scores from this browser? The original file is not touched.`)) return;
     try {
       await deleteSong(song.id);
+      forgetSong(song.id);
       setSongs(current => current.filter(({ id }) => id !== song.id));
     } catch (error) {
       console.warn('Could not remove the song', error);
@@ -164,6 +167,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                                       level.difficulty === 'Hard' ? 'text-orange-400' : 'text-red-500'}`}>
                                     {level.difficulty}
                                  </div>
+                                 <BestScore best={level.record ? bestOf(level.record) : null} />
                                  <div className="opacity-0 group-hover:opacity-100 text-[#00f3ff] text-xs transform translate-x-2 group-hover:translate-x-0 transition-all">
                                      START &gt;
                                  </div>

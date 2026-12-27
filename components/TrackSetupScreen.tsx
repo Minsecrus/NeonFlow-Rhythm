@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button } from './Button';
+import { BestScore } from './BestScore';
 import { TrackOverview } from './TrackOverview';
 import { useFileDrop } from './useFileDrop';
-import type { LevelData } from '../types';
+import { useTouchScreen } from './useTouchScreen';
+import { bindingsFor, type GameSettings, type KeyMode, type LevelData } from '../types';
 import { generateChart, type ChartDifficulty } from '../services/autochart/chartGenerator.ts';
 import { rescaleTempo, type TempoFactor } from '../services/autochart/rescaleTempo.ts';
 import { analyzeSong, decodeSong, SongImportError, titleFromFileName } from '../services/songImport';
+import { bestOf, chartKey } from '../services/records';
 import { listSongs, loadSongAudio, saveSong, type ImportedSong } from '../services/songStore';
 import { fetchDemoSong, type DemoSong } from '../services/demoSongs';
 
@@ -16,12 +19,15 @@ export type TrackSource =
 
 interface TrackSetupScreenProps {
   source: TrackSource;
+  settings: GameSettings;
+  onKeyMode: (keyMode: KeyMode) => void;
   onFile: (file: File) => void;
   onPlay: (level: LevelData) => void;
   onBack: () => void;
 }
 
 const DIFFICULTIES: ChartDifficulty[] = ['Easy', 'Normal', 'Hard', 'Expert'];
+const KEY_MODES: KeyMode[] = [4, 6];
 const TEMPO_FACTORS: TempoFactor[] = [0.5, 1, 2];
 const TEMPO_LABELS: Record<TempoFactor, string> = { 0.5: '1/2x', 1: '1x', 2: '2x' };
 const LOW_CONFIDENCE = 0.4;
@@ -38,12 +44,14 @@ const formatTime = (seconds: number) =>
 // The same file always maps to the same entry, so importing it twice updates it
 const songIdFor = (file: File) => `${file.name}-${file.size}-${file.lastModified}`;
 
-export const TrackSetupScreen: React.FC<TrackSetupScreenProps> = ({ source, onFile, onPlay, onBack }) => {
+export const TrackSetupScreen: React.FC<TrackSetupScreenProps> = ({ source, settings, onKeyMode, onFile, onPlay, onBack }) => {
   const [phase, setPhase] = useState<Phase>({ name: 'decoding' });
   const [difficulty, setDifficulty] = useState<ChartDifficulty>('Normal');
   const [seed, setSeed] = useState(1);
   const [notice, setNotice] = useState('');
   const isDragging = useFileDrop(onFile);
+  const isTouch = useTouchScreen();
+  const keys = isTouch ? 4 : settings.keyMode; // Six lanes are too many for two thumbs
 
   useEffect(() => {
     const controller = new AbortController();
@@ -112,10 +120,11 @@ export const TrackSetupScreen: React.FC<TrackSetupScreenProps> = ({ source, onFi
   const song = phase.name === 'ready' ? phase.song : null;
   const analysis = useMemo(() => song && rescaleTempo(song.analysis, song.tempoFactor), [song]);
   const charts = useMemo(
-    () => analysis && new Map(DIFFICULTIES.map(d => [d, generateChart(analysis, { difficulty: d, seed })])),
-    [analysis, seed],
+    () => analysis && new Map(DIFFICULTIES.map(d => [d, generateChart(analysis, { difficulty: d, seed, keys })])),
+    [analysis, seed, keys],
   );
   const notes = charts?.get(difficulty) ?? [];
+  const recordFor = ({ id, tempoFactor }: ImportedSong, d: ChartDifficulty) => ({ song: id, chart: chartKey(keys, d, tempoFactor) });
 
   const changeTempo = (tempoFactor: TempoFactor) => {
     if (phase.name !== 'ready') return;
@@ -128,11 +137,13 @@ export const TrackSetupScreen: React.FC<TrackSetupScreenProps> = ({ source, onFi
     if (phase.name !== 'ready' || !analysis) return;
     onPlay({
       title: phase.song.title,
+      keys,
       difficulty,
       bpm: Math.round(analysis.bpm),
       duration: phase.audio.duration,
       notes,
       audio: phase.audio,
+      record: recordFor(phase.song, difficulty),
     });
   };
 
@@ -175,6 +186,26 @@ export const TrackSetupScreen: React.FC<TrackSetupScreenProps> = ({ source, onFi
               <span>{formatTime(analysis.duration)}</span>
             </div>
 
+            {!isTouch && (
+              <div className="flex flex-wrap items-center gap-2 font-mono text-sm mb-4">
+                {KEY_MODES.map(mode => (
+                  <button
+                    key={mode}
+                    onClick={() => onKeyMode(mode)}
+                    aria-pressed={mode === keys}
+                    className={`px-3 py-1 border ${mode === keys
+                      ? 'border-[#00f3ff] text-[#00f3ff]'
+                      : 'border-gray-700 text-gray-400 hover:border-gray-400'}`}
+                  >
+                    {mode} Keys
+                  </button>
+                ))}
+                <span className="ml-2 text-gray-400 uppercase">
+                  {bindingsFor(settings, keys).map(key => (key === ' ' ? 'space' : key)).join(' ')}
+                </span>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-6">
               {DIFFICULTIES.map(option => {
                 const count = charts.get(option)!.length;
@@ -190,6 +221,7 @@ export const TrackSetupScreen: React.FC<TrackSetupScreenProps> = ({ source, onFi
                     <div className="uppercase tracking-widest">{option}</div>
                     <div className="text-xs text-gray-400">{count} notes</div>
                     <div className="text-xs text-gray-400">{(count / analysis.duration).toFixed(1)} / sec</div>
+                    <BestScore best={bestOf(recordFor(phase.song, option))} />
                   </button>
                 );
               })}

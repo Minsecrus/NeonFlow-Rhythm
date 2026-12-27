@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test services/autochart/*.test.ts"
+    "test": "node --test services/*.test.ts services/autochart/*.test.ts"
   },
   "dependencies": {
     "react": "^19.2.3",

@@ -152,7 +152,7 @@ export class AudioService {
     }
     else {
       // Default 'synth'
-      const freqs = [330, 440, 550, 660]; 
+      const freqs = [330, 440, 550, 660, 770, 880];
       osc.frequency.setValueAtTime(freqs[column], t);
       osc.type = 'triangle';
       gain.gain.setValueAtTime(0, t);

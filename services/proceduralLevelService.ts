@@ -106,6 +106,7 @@ export const generateLevel = async (difficultyStr: string): Promise<LevelData> =
 
   return {
     title,
+    keys: 4,
     difficulty: difficultyStr,
     bpm,
     notes,

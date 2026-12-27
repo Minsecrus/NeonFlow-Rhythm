@@ -4,10 +4,11 @@ import type { AudioAnalysis, Onset } from './contract.ts';
 import { loopSong, popSong, randomAnalysis, seededRandom } from './chartFixtures.ts';
 import { generateChart } from './chartGenerator.ts';
 import { CHART_LIMITS, DIFFICULTIES } from './chartLimits.ts';
-import type { ChartDifficulty, ChartNote, Lane } from './chartLimits.ts';
+import type { ChartDifficulty, ChartNote, KeyMode, Lane } from './chartLimits.ts';
 import { validateChart } from './playability.ts';
 
 const GOOD_WINDOW = 0.12;
+const KEY_MODES: KeyMode[] = [4, 6];
 
 const between = <T extends { time: number }>(items: T[], from: number, to: number) =>
   items.filter((item) => item.time >= from && item.time < to);
@@ -15,12 +16,19 @@ const between = <T extends { time: number }>(items: T[], from: number, to: numbe
 const onsetAt = (analysis: AudioAnalysis, time: number): Onset =>
   analysis.onsets.reduce((best, onset) => (Math.abs(onset.time - time) < Math.abs(best.time - time) ? onset : best));
 
-/** Generates all difficulties and checks what must hold for any input. */
+/** Generates every chart and checks what must hold for any input. Returns those for 4 keys. */
 function checkedCharts(analysis: AudioAnalysis, label: string, seed = 1): Record<ChartDifficulty, ChartNote[]> {
+  const [fourKeys] = KEY_MODES.map((keys) => checkedDifficulties(analysis, `${label} ${keys}K`, seed, keys));
+  return fourKeys;
+}
+
+function checkedDifficulties(
+  analysis: AudioAnalysis, label: string, seed: number, keys: KeyMode,
+): Record<ChartDifficulty, ChartNote[]> {
   let easier = 0;
   const charts = DIFFICULTIES.map((difficulty) => {
-    const notes = generateChart(analysis, { difficulty, seed });
-    assert.deepEqual(validateChart(notes, analysis, difficulty).violations, [], `${label} ${difficulty}`);
+    const notes = generateChart(analysis, { difficulty, seed, keys });
+    assert.deepEqual(validateChart(notes, analysis, difficulty, keys).violations, [], `${label} ${difficulty}`);
     assert.ok(notes.length >= easier, `${label}: ${difficulty} has ${notes.length} notes, the easier one ${easier}`);
     easier = notes.length;
     return [difficulty, notes];
@@ -30,10 +38,12 @@ function checkedCharts(analysis: AudioAnalysis, label: string, seed = 1): Record
 
 describe('any input gives a playable chart that grows with difficulty', () => {
   test('the limits leave a free lane for every row', () => {
-    for (const { rowGap, handGap, laneGap, releaseGap } of Object.values(CHART_LIMITS)) {
-      assert.ok(2 * rowGap >= handGap && 2 * handGap >= laneGap);
-      // Closer than this, one key press could be judged against either note.
-      assert.ok(laneGap > GOOD_WINDOW && releaseGap > GOOD_WINDOW);
+    for (const keys of KEY_MODES) {
+      for (const { rowGap, handGap, laneGap, releaseGap, handSize } of Object.values(CHART_LIMITS[keys])) {
+        assert.ok(2 * rowGap >= handGap && 2 * handGap >= laneGap && handSize < keys / 2);
+        // Closer than this, one key press could be judged against either note.
+        assert.ok(laneGap > GOOD_WINDOW && releaseGap > GOOD_WINDOW);
+      }
     }
   });
 
@@ -104,10 +114,12 @@ describe('degenerate input', () => {
     const beats = Array.from({ length: 1500 }, (_, i) => i * 0.48);
     const energy = { hop: 0.05, values: Array.from({ length: 14400 }, (_, i) => 0.6 + 0.4 * Math.sin(i / 400)) };
     const analysis = { duration, bpm: 125, confidence: 0.7, beats, downbeat: 0, onsets, energy };
-    const start = performance.now();
-    const notes = generateChart(analysis, { difficulty: 'Expert' });
-    assert.ok(performance.now() - start < 2000);
-    assert.deepEqual(validateChart(notes, analysis, 'Expert').violations, []);
+    for (const keys of KEY_MODES) {
+      const start = performance.now();
+      const notes = generateChart(analysis, { difficulty: 'Expert', keys });
+      assert.ok(performance.now() - start < 2000);
+      assert.deepEqual(validateChart(notes, analysis, 'Expert', keys).violations, []);
+    }
   });
 });
 
@@ -168,7 +180,7 @@ describe('the chart follows the music', () => {
         const part = between(notes, start, start + 15);
         const rows = new Set(part.map((note) => note.time)).size;
         const share = (part.length - rows) / rows;
-        assert.ok(share > 0 && share < 2 * CHART_LIMITS[difficulty].chordShare, `${difficulty} ${share} from ${start}s`);
+        assert.ok(share > 0 && share < 2 * CHART_LIMITS[4][difficulty].chordShare, `${difficulty} ${share} from ${start}s`);
       }
     }
   });
@@ -208,23 +220,55 @@ describe('the chart follows the music', () => {
   });
 
   test('melodies move across the lanes in their own direction', () => {
-    let agree = 0;
-    let moves = 0;
-    for (const melody of ['0-3-6-9-8-6-3-1-', '9-7-5-3-1-3-5-7-', '4---6-7-9---7-6-']) {
-      const song = loopSong(110, [{ bars: 32, energy: 1, melody }]);
-      for (const difficulty of ['Normal', 'Hard', 'Expert'] as const) {
-        const notes = generateChart(song, { difficulty });
-        const singles = notes.filter((note) => notes.filter((other) => other.time === note.time).length === 1);
-        for (let i = 1; i < singles.length; i++) {
-          const rise = onsetAt(song, singles[i].time).pitch - onsetAt(song, singles[i - 1].time).pitch;
-          if (rise === 0) continue;
-          moves++;
-          if (Math.sign(singles[i].column - singles[i - 1].column) === Math.sign(rise)) agree++;
+    for (const keys of KEY_MODES) {
+      let agree = 0;
+      let moves = 0;
+      for (const melody of ['0-3-6-9-8-6-3-1-', '9-7-5-3-1-3-5-7-', '4---6-7-9---7-6-']) {
+        const song = loopSong(110, [{ bars: 32, energy: 1, melody }]);
+        for (const difficulty of ['Normal', 'Hard', 'Expert'] as const) {
+          const notes = generateChart(song, { difficulty, keys });
+          const singles = notes.filter((note) => notes.filter((other) => other.time === note.time).length === 1);
+          for (let i = 1; i < singles.length; i++) {
+            const rise = onsetAt(song, singles[i].time).pitch - onsetAt(song, singles[i - 1].time).pitch;
+            if (rise === 0) continue;
+            moves++;
+            if (Math.sign(singles[i].column - singles[i - 1].column) === Math.sign(rise)) agree++;
+          }
         }
       }
+      // Lanes picked at random agree in 3 of 8 cases with 4 keys, and in 5 of 12 with 6.
+      assert.ok(agree > 0.65 * moves, `${keys} keys: ${agree} of ${moves}`);
     }
-    // Lanes picked at random agree in 3 of 8 cases.
-    assert.ok(agree > 0.65 * moves, `${agree} of ${moves}`);
+  });
+});
+
+describe('six keys', () => {
+  const song = popSong(128);
+  const rowsOf = (difficulty: ChartDifficulty, keys: KeyMode = 6) => {
+    const notes = generateChart(song, { difficulty, keys });
+    return [...new Set(notes.map((note) => note.time))].map((time) => notes.filter((note) => note.time === time));
+  };
+  const isOneHand = (row: ChartNote[]) => row.every(({ column }) => column < 3) || row.every(({ column }) => column > 2);
+
+  test('keep the rhythm of the four key chart', () => {
+    for (const difficulty of ['Easy', 'Normal', 'Hard'] as const) {
+      const [four, six] = KEY_MODES.map((keys) => rowsOf(difficulty, keys).map(([{ time }]) => time));
+      const shared = six.filter((time) => four.includes(time)).length;
+      assert.ok(shared > 0.95 * Math.max(four.length, six.length), `${difficulty}: ${shared} of ${four.length} and ${six.length}`);
+    }
+  });
+
+  test('Hard and Expert add chords in one hand and three note chords, the easier charts do not', () => {
+    for (const difficulty of ['Easy', 'Normal'] as const) {
+      assert.ok(rowsOf(difficulty).every((row) => row.length === 1 || (row.length === 2 && !isOneHand(row))));
+    }
+    for (const difficulty of ['Hard', 'Expert'] as const) {
+      const rows = rowsOf(difficulty);
+      const pairs = rows.filter((row) => row.length === 2);
+      const inOneHand = pairs.filter(isOneHand).length;
+      assert.ok(inOneHand > 0 && inOneHand < 0.6 * pairs.length, `${difficulty}: ${inOneHand} of ${pairs.length} pairs`);
+      assert.ok(rows.some((row) => row.length === 3), difficulty);
+    }
   });
 });
 
@@ -240,7 +284,7 @@ describe('the referee', () => {
       .filter(({ time }) => time < 40 || time > 41),
     energy: { hop: 1, values: Array.from({ length: 60 }, (_, i) => (i < 50 ? 1 : 0)) },
   };
-  const cases: [string, ChartDifficulty, ChartNote[], RegExp | null][] = [
+  const cases: [string, ChartDifficulty, ChartNote[], RegExp | null, KeyMode?][] = [
     ['a fair chart', 'Normal', [...stream(9, 0.5, 4), tap(6, 1), tap(6, 3)], null],
     ['an early note', 'Easy', [tap(0.7, 0)], /before the player is ready/],
     ['a tail past the end', 'Expert', [tap(59, 0, 0.95)], /past the end/],
@@ -264,10 +308,17 @@ describe('the referee', () => {
     ['a one sided chart', 'Easy', stream(60, 0.8, 2), /lane 2 has 0%/],
     ['a note without a sound', 'Easy', [tap(40.5, 0)], /without a sound/],
     ['a note in silence', 'Easy', [tap(55, 0)], /in silence/],
+    ['a chord in one hand', 'Expert', [tap(5, 0), tap(5, 1)], /2 notes for one hand/],
+    ['a lane outside', 'Easy', [tap(5, 4)], /has lane 4/],
+    ['a fair six key chart', 'Expert', [...stream(20, 0.5, 6), tap(20, 0), tap(20, 2), tap(20, 5)], null, 6],
+    ['three notes in one hand', 'Expert', [tap(5, 3), tap(5, 4), tap(5, 5)], /3 notes for one hand/, 6],
+    ['too many big chords', 'Expert', [...stream(5, 0.5, 6), tap(5, 0), tap(5, 2), tap(5, 5)], /bigChordShare/, 6],
+    ['the third lane of a fast hand', 'Expert', [tap(5, 0), tap(5.09, 2)], /hand too fast/, 6],
+    ['the first lane of the other hand', 'Expert', [tap(5, 2), tap(5.09, 3)], null, 6],
   ];
-  for (const [name, difficulty, notes, expected] of cases) {
+  for (const [name, difficulty, notes, expected, keys] of cases) {
     test(`judges ${name}`, () => {
-      const violations = validateChart(notes, anything, difficulty).violations.join('\n');
+      const violations = validateChart(notes, anything, difficulty, keys).violations.join('\n');
       if (expected) assert.match(violations, expected);
       else assert.equal(violations, '');
     });

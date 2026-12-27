@@ -1,3 +1,7 @@
+import type { KeyMode, Lane } from './services/autochart/chartLimits.ts';
+
+export type { KeyMode, Lane };
+
 export enum ScreenState {
   MENU = 'MENU',
   PLAYING = 'PLAYING',
@@ -10,7 +14,7 @@ export enum ScreenState {
 export interface Note {
   id: string;
   time: number; // The exact time in the song (seconds) the note should be hit
-  column: 0 | 1 | 2 | 3;
+  column: Lane;
   duration?: number; // Duration in seconds. If 0 or undefined, it's a single tap.
   
   // State flags
@@ -20,14 +24,30 @@ export interface Note {
   finished?: boolean; // Fully completed (for long notes)
 }
 
+/** Which record a level counts for. */
+export interface RecordId {
+  song: string;
+  chart: string;
+}
+
+export interface BestRecord {
+  score: number;
+  accuracy: number; // 0..1
+  fullCombo: boolean;
+}
+
+export type Grade = 'S' | 'A' | 'B' | 'C' | 'D';
+
 export interface LevelData {
   title: string;
+  keys: KeyMode;
   difficulty: string;
   bpm: number;
   notes: Note[];
   duration: number;
   firstBeat?: number; // Chart time (seconds) of a beat, keeps the synth backing in phase with the notes
   audio?: AudioBuffer; // Imported song. When set it replaces the synth backing.
+  record?: RecordId; // Left out for charts that cannot be played again later
 }
 
 export interface GameResult {
@@ -35,8 +55,8 @@ export interface GameResult {
   perfect: number;
   good: number;
   miss: number;
+  total: number; // Judgments the whole chart asks for. A hold has two, its start and its end.
   maxCombo: number;
-  levelTitle: string;
 }
 
 export enum Judgment {
@@ -73,7 +93,9 @@ export interface GameSettings {
   vfxIntensity: VFXIntensity;
 
   // Controls
+  keyMode: KeyMode; // Last choice on the track setup screen
   keyBindings: string[]; // 4 keys
+  keyBindings6: string[];
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -90,10 +112,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showCombo: true,
   showFastSlow: true,
   vfxIntensity: 'high',
-  keyBindings: ['d', 'f', 'j', 'k']
+  keyMode: 4,
+  keyBindings: ['d', 'f', 'j', 'k'],
+  keyBindings6: ['s', 'd', 'f', 'j', 'k', 'l']
 };
 
-export const COLUMNS = 4;
+export const bindingsFor = (settings: GameSettings, keys: KeyMode): string[] =>
+  keys === 6 ? settings.keyBindings6 : settings.keyBindings;
+
 export const HIT_WINDOW_PERFECT = 0.050; // 50ms
 export const HIT_WINDOW_GOOD = 0.120; // 120ms
 export const BASE_APPROACH_RATE = 100; // Base Pixels per second, multiplied by noteSpeed

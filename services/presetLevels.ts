@@ -1,4 +1,5 @@
 import { LevelData, Note } from "../types";
+import { chartKey } from "./records";
 
 // Helper to generate patterns deterministically
 // beatMap: string where '1' is note, '2' is hold start, '0' is empty.
@@ -33,11 +34,13 @@ const generateTrack = (
 
   return {
     title,
+    keys: 4,
     difficulty,
     bpm,
     notes,
     duration,
-    firstBeat: START_OFFSET
+    firstBeat: START_OFFSET,
+    record: { song: `preset:${title}`, chart: chartKey(4, difficulty) }
   };
 };
 

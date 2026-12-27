@@ -10,12 +10,15 @@ interface SettingsScreenProps {
   onBack: () => void;
 }
 
+type BindingField = 'keyBindings' | 'keyBindings6';
+const BINDING_FIELDS: [BindingField, string][] = [['keyBindings', '4 Keys'], ['keyBindings6', '6 Keys']];
+
 type Tab = 'GAMEPLAY' | 'AUDIO' | 'VISUALS' | 'CONTROLS';
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({ settings, onSave, onBack }) => {
   const [localSettings, setLocalSettings] = useState<GameSettings>({ ...settings });
   const [activeTab, setActiveTab] = useState<Tab>('GAMEPLAY');
-  const [editingKeyIndex, setEditingKeyIndex] = useState<number | null>(null);
+  const [editingKey, setEditingKey] = useState<{ field: BindingField; index: number } | null>(null);
   
   // Calibration State
   const [isCalibrating, setIsCalibrating] = useState(false);
@@ -32,23 +35,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ settings, onSave
     setLocalSettings(prev => ({ ...prev, [key]: value }));
   };
 
-  const handleKeyBinding = (index: number) => {
-    setEditingKeyIndex(index);
-  };
-
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (editingKeyIndex !== null) {
+      if (editingKey !== null) {
         e.preventDefault();
-        const newKeys = [...localSettings.keyBindings];
-        newKeys[editingKeyIndex] = e.key.toLowerCase();
-        setLocalSettings(prev => ({ ...prev, keyBindings: newKeys }));
-        setEditingKeyIndex(null);
+        const { field, index } = editingKey;
+        const newKey = e.key.toLowerCase();
+        setLocalSettings(prev => ({ ...prev, [field]: prev[field].map((key, i) => (i === index ? newKey : key)) }));
+        setEditingKey(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [editingKeyIndex, localSettings.keyBindings]);
+  }, [editingKey]);
 
   const finishCalibration = (offset: number) => {
       handleChange('audioOffset', offset);
@@ -107,7 +106,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ settings, onSave
                 key={tab}
                 onClick={() => {
                     setActiveTab(tab);
-                    setEditingKeyIndex(null);
+                    setEditingKey(null);
                 }}
                 className={`flex-1 py-3 sm:py-2 px-1 sm:px-4 font-mono font-bold text-sm sm:text-base sm:tracking-widest border-b-2 transition-colors whitespace-nowrap
                     ${activeTab === tab ? 'border-[#00f3ff] text-[#00f3ff] bg-[#00f3ff]/5' : 'border-gray-800 text-gray-500 hover:text-gray-300'}`}
@@ -241,22 +240,29 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ settings, onSave
          {activeTab === 'CONTROLS' && (
              <div>
                 <h3 className="text-[#00f3ff] text-xs font-bold uppercase mb-6 tracking-widest">Key Bindings (PC)</h3>
-                <div className="flex justify-center gap-2 sm:gap-6">
-                    {localSettings.keyBindings.map((key, index) => (
-                        <div key={index} className="flex flex-col items-center">
-                            <span className="text-gray-500 text-xs mb-2 font-mono">LANE {index + 1}</span>
-                            <button
-                                onClick={() => handleKeyBinding(index)}
-                                className={`w-14 h-14 sm:w-20 sm:h-20 border-2 flex items-center justify-center text-2xl font-mono uppercase transition-all
-                                    ${editingKeyIndex === index 
-                                        ? 'border-[#ff00ff] text-[#ff00ff] animate-pulse shadow-[0_0_20px_#ff00ff]' 
-                                        : 'border-gray-700 text-white hover:border-[#00f3ff] hover:text-[#00f3ff]'}`}
-                            >
-                                {editingKeyIndex === index ? '...' : key}
-                            </button>
+                {BINDING_FIELDS.map(([field, label]) => (
+                    <div key={field} className="mb-8">
+                        <div className="text-cyan-400 text-sm font-mono mb-2 text-center">{label}</div>
+                        <div className="flex justify-center gap-1 sm:gap-4">
+                            {localSettings[field].map((key, index) => {
+                                const isEditing = editingKey?.field === field && editingKey.index === index;
+                                return (
+                                    <button
+                                        key={index}
+                                        onClick={() => setEditingKey({ field, index })}
+                                        aria-label={`${label}, lane ${index + 1}: ${key === ' ' ? 'space' : key}`}
+                                        className={`w-12 h-12 sm:w-20 sm:h-20 border-2 flex items-center justify-center text-2xl font-mono uppercase transition-all
+                                            ${isEditing
+                                                ? 'border-[#ff00ff] text-[#ff00ff] animate-pulse shadow-[0_0_20px_#ff00ff]'
+                                                : 'border-gray-700 text-white hover:border-[#00f3ff] hover:text-[#00f3ff]'}`}
+                                    >
+                                        {isEditing ? '...' : key}
+                                    </button>
+                                );
+                            })}
                         </div>
-                    ))}
-                </div>
+                    </div>
+                ))}
                 <div className="mt-8 text-center text-sm text-gray-500 font-mono">
                     Click a key box to rebind. Press the desired key on your keyboard.
                 </div>

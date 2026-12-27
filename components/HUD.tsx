@@ -1,5 +1,5 @@
 import React from 'react';
-import { GameSettings, Judgment, LevelData } from '../types';
+import { GameSettings, Judgment, LevelData, bindingsFor } from '../types';
 
 interface HUDProps {
   score: number;
@@ -37,7 +37,7 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
         <div className="text-right min-w-0 ml-auto">
           <h2 className="text-xl sm:text-2xl font-bold text-white tracking-wider truncate max-w-[16rem]">{level.title}</h2>
-          <span className="text-xs text-gray-400 uppercase tracking-[0.2em]">{level.difficulty}</span>
+          <span className="text-xs text-gray-400 uppercase tracking-[0.2em]">{level.keys}K {level.difficulty}</span>
         </div>
         {isTouch && (
           <button onClick={onPause} aria-label="Pause" className="pointer-events-auto shrink-0 w-12 h-12 flex items-center justify-center gap-1.5 border border-gray-600 bg-black/40">
@@ -81,9 +81,9 @@ export const HUD: React.FC<HUDProps> = ({
             Pause (ESC)
           </button>
           
-          <div className="flex gap-4">
-            {settings.keyBindings.map((k, i) => (
-              <div key={i} className="w-12 h-12 border border-gray-700 flex items-center justify-center text-gray-500 font-mono text-xl uppercase">
+          <div className={`flex ${level.keys === 6 ? 'gap-1' : 'gap-4'}`}>
+            {bindingsFor(settings, level.keys).map((k, i) => (
+              <div key={i} className={`${level.keys === 6 ? 'w-8 h-8 text-sm' : 'w-12 h-12 text-xl'} border border-gray-700 flex items-center justify-center text-gray-500 font-mono uppercase`}>
                 {k}
               </div>
             ))}

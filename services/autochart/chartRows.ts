@@ -1,14 +1,15 @@
 // Picks the hits a difficulty plays and decides which become chords and holds.
 
 import type { Hit } from './chartHits.ts';
-import { CHART_LIMITS, PEAK_WINDOW } from './chartLimits.ts';
+import { PEAK_WINDOW } from './chartLimits.ts';
 import type { ChartDifficulty, ChartLimits } from './chartLimits.ts';
 import { lerp, lowerBound } from './chartMath.ts';
 
 /** All notes at one time. */
 export interface Row {
   hit: Hit;
-  isChord: boolean;
+  /** Notes in the row: 1, or more for a chord. */
+  size: number;
   /** Seconds one of the notes is held, 0 for taps. */
   hold: number;
 }
@@ -38,8 +39,7 @@ const CHORD_STRETCH = 32;
 const QUIET_CHORDS = 0.5;
 
 /** Takes the best hits first until every passage is as busy as it should be. */
-export function pickHits(hits: Hit[], difficulty: ChartDifficulty): Hit[] {
-  const { rowGap, peakNps } = CHART_LIMITS[difficulty];
+export function pickHits(hits: Hit[], difficulty: ChartDifficulty, { rowGap, peakNps }: ChartLimits): Hit[] {
   const { density, places } = STYLE[difficulty];
   const score = ({ strength, step }: Hit) => strength * places[step % 4 === 0 ? 0 : step % 2 === 0 ? 1 : 2];
   const taken: number[] = [];
@@ -67,10 +67,10 @@ function hasRoom(times: number[], time: number, window: number, capacity: number
   return true;
 }
 
-export function planRows(hits: Hit[], difficulty: ChartDifficulty, end: number): Row[] {
-  const rows = hits.map((hit): Row => ({ hit, isChord: false, hold: 0 }));
-  addHolds(rows, CHART_LIMITS[difficulty], end);
-  addChords(rows, CHART_LIMITS[difficulty]);
+export function planRows(hits: Hit[], limits: ChartLimits, end: number): Row[] {
+  const rows = hits.map((hit): Row => ({ hit, size: 1, hold: 0 }));
+  addHolds(rows, limits, end);
+  addChords(rows, limits);
   return rows;
 }
 
@@ -107,23 +107,28 @@ function isHeld(rows: Row[], index: number, { maxHold, releaseGap }: ChartLimits
   return false;
 }
 
-/** The strongest accents become chords. Every stretch of the song gets its part,
- *  a loud one more than a quiet one. */
+/** The strongest accents become chords, and the strongest of those the big ones.
+ *  Every stretch of the song gets its part, a loud one more than a quiet one. */
 function addChords(rows: Row[], limits: ChartLimits): void {
   const times = rows.map((row) => row.hit.time);
   for (let start = 0; start < rows.length; start += CHORD_STRETCH) {
     const stretch = rows.slice(start, start + CHORD_STRETCH);
-    let left = Math.floor(stretch.reduce((sum, { hit }) =>
-      sum + limits.chordShare * lerp(QUIET_CHORDS, 1, hit.intensity), 0));
+    const share = stretch.reduce((sum, { hit }) => sum + lerp(QUIET_CHORDS, 1, hit.intensity), 0);
+    let left = Math.floor(limits.chordShare * share);
+    let bigOnesLeft = Math.floor(limits.bigChordShare * share);
     for (const offset of bestFirst(stretch, ({ hit }) => hit.strength * accentOf(hit.step))) {
       if (left === 0) break;
       const i = start + offset;
       const { time } = rows[i].hit;
       if (!hasTimeForBoth(rows, i, limits)) continue;
-      if (!hasRoom(times, time, PEAK_WINDOW, limits.peakNps * PEAK_WINDOW)) continue;
-      times.splice(lowerBound(times, time), 0, time);
-      rows[i].isChord = true;
-      left--;
+      // With a hold in the row, each hand gets one note at most.
+      const size = bigOnesLeft > 0 && rows[i].hold === 0 ? limits.chordSize : 2;
+      while (rows[i].size < size && hasRoom(times, time, PEAK_WINDOW, limits.peakNps * PEAK_WINDOW)) {
+        times.splice(lowerBound(times, time), 0, time);
+        rows[i].size++;
+      }
+      if (rows[i].size > 1) left--;
+      if (rows[i].size > 2) bigOnesLeft--;
     }
   }
 }

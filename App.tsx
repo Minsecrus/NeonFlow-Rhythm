@@ -5,12 +5,14 @@ import { MainMenu } from './components/MainMenu';
 import { ResultsScreen } from './components/ResultsScreen';
 import { TrackSetupScreen, type TrackSource } from './components/TrackSetupScreen';
 import { generateLevel } from './services/proceduralLevelService';
+import { saveResult } from './services/records';
 import { loadSettings, saveSettings as storeSettings } from './services/settingsStore';
-import { LevelData, GameResult, ScreenState, GameSettings } from './types';
+import { BestRecord, LevelData, GameResult, KeyMode, ScreenState, GameSettings } from './types';
 
 // Default starter level
 const TUTORIAL_LEVEL: LevelData = {
   title: "Neon Tutorial",
+  keys: 4,
   difficulty: "Easy",
   bpm: 120,
   duration: 10,
@@ -32,6 +34,7 @@ const App: React.FC = () => {
   const [screen, setScreen] = useState<ScreenState>(ScreenState.MENU);
   const [currentLevel, setCurrentLevel] = useState<LevelData>(TUTORIAL_LEVEL);
   const [lastResult, setLastResult] = useState<GameResult | null>(null);
+  const [previousBest, setPreviousBest] = useState<BestRecord | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [settings, setSettings] = useState<GameSettings>(loadSettings);
   const [trackSource, setTrackSource] = useState<TrackSource | null>(null);
@@ -63,12 +66,17 @@ const App: React.FC = () => {
 
   const handleGameOver = (result: GameResult) => {
     setLastResult(result);
+    setPreviousBest(currentLevel.record ? saveResult(currentLevel.record, result) : null);
     setScreen(ScreenState.RESULTS);
   };
 
-  const saveSettings = (newSettings: GameSettings) => {
+  const applySettings = (newSettings: GameSettings) => {
     setSettings(newSettings);
     storeSettings(newSettings);
+  };
+
+  const saveSettings = (newSettings: GameSettings) => {
+    applySettings(newSettings);
     setScreen(ScreenState.MENU);
   };
 
@@ -105,6 +113,8 @@ const App: React.FC = () => {
       {screen === ScreenState.TRACK_SETUP && trackSource && (
         <TrackSetupScreen
           source={trackSource}
+          settings={settings}
+          onKeyMode={(keyMode: KeyMode) => applySettings({ ...settings, keyMode })}
           onFile={handleImportFile}
           onPlay={handleStartGame}
           onBack={() => setScreen(ScreenState.MENU)}
@@ -133,7 +143,9 @@ const App: React.FC = () => {
       {/* RESULTS SCREEN */}
       {screen === ScreenState.RESULTS && lastResult && (
         <ResultsScreen 
+          level={currentLevel}
           result={lastResult}
+          previousBest={previousBest}
           onRetry={() => handleStartGame(currentLevel)}
           onMenu={() => setScreen(ScreenState.MENU)}
         />

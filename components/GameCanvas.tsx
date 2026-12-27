@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Note, LevelData, GameSettings, BASE_APPROACH_RATE, COLUMNS, HIT_WINDOW_PERFECT, HIT_WINDOW_GOOD, LEAD_IN_TIME, Judgment, GameResult } from '../types';
+import { Note, LevelData, GameSettings, BASE_APPROACH_RATE, HIT_WINDOW_PERFECT, HIT_WINDOW_GOOD, LEAD_IN_TIME, Judgment, GameResult, KeyMode, Lane, bindingsFor } from '../types';
 import { audioService } from '../services/audioService';
 import { HUD } from './HUD';
 import { PauseMenu } from './PauseMenu';
@@ -10,7 +10,13 @@ const MAX_PIXEL_RATIO = 2; // Phones go up to 4, which costs frames and shows no
 
 const MAX_CIRCLE_RADIUS = 40; // Or circles in wide lanes would run into each other
 
-const laneColor = (column: number) => (column === 0 || column === 3 ? '#00f3ff' : '#ff00ff');
+const CYAN = '#00f3ff';
+const MAGENTA = '#ff00ff';
+/** Mirrored between the hands. */
+const LANE_COLORS: Record<KeyMode, string[]> = {
+  4: [CYAN, MAGENTA, MAGENTA, CYAN],
+  6: [CYAN, MAGENTA, CYAN, CYAN, MAGENTA, CYAN],
+};
 
 interface GameCanvasProps {
   level: LevelData;
@@ -23,6 +29,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const touchLayerRef = useRef<HTMLDivElement>(null);
   const isTouch = useTouchScreen();
+  const { keys } = level;
+  const keyBindings = bindingsFor(settings, keys);
   
   // Game State Refs
   const startTimeRef = useRef<number>(0);
@@ -45,7 +53,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
   // What holds each lane down: a key, or a finger by its pointer id
   const heldLanesRef = useRef(new Map<string | number, number>());
 
-  const playfieldRef = useRef(layOutPlayfield(0, 0, isTouch));
+  const playfieldRef = useRef(layOutPlayfield(0, 0, isTouch, keys));
 
   // Apply Volume Settings on mount/update
   useEffect(() => {
@@ -64,7 +72,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     // Process notes for Mirror Mode if enabled
     const processedNotes = JSON.parse(JSON.stringify(level.notes)).map((n: Note) => {
         if (settings.mirror) {
-            n.column = (3 - n.column) as 0|1|2|3;
+            n.column = (keys - 1 - n.column) as Lane;
         }
         return n;
     });
@@ -245,9 +253,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
 
     // Use Custom Keybindings
     const key = e.key.toLowerCase();
-    const lane = settings.keyBindings.indexOf(key);
+    const lane = keyBindings.indexOf(key);
     if (lane !== -1) pressLane(key, lane);
-  }, [togglePause, pressLane, settings.keyBindings]);
+  }, [togglePause, pressLane, keyBindings]);
 
   const handleKeyUp = useCallback((e: KeyboardEvent) => releaseLane(e.key.toLowerCase()), [releaseLane]);
 
@@ -307,7 +315,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     const glow = (blur: number) => (settings.vfxIntensity === 'off' ? 0 : blur * pixelRatio); // The transform leaves shadows alone
 
     const currentTime = audioService.getCurrentTime() - startTimeRef.current;
-    playfieldRef.current = layOutPlayfield(width, height, isTouch);
+    playfieldRef.current = layOutPlayfield(width, height, isTouch, keys);
     const { trackX, trackWidth, columnWidth, noteWidth, hitLineY, speedScale } = playfieldRef.current;
     const approachRate = BASE_APPROACH_RATE * settings.noteSpeed * speedScale; // Apply User Speed
 
@@ -341,8 +349,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
 
     // Grid Lines
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#1a1a3a';
-    for (let i = 0; i <= 4; i++) {
+    for (let i = 0; i <= keys; i++) {
+      // The middle lanes of six share a color, so a brighter line parts the hands
+      ctx.strokeStyle = keys === 6 && i === 3 ? '#5a5a9a' : '#1a1a3a';
       const x = trackX + i * columnWidth;
       ctx.beginPath();
       ctx.moveTo(x, 0);
@@ -368,13 +377,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
 
     // Key Press Feedback
     const heldLanes = new Set(heldLanesRef.current.values());
-    for (let lane = 0; lane < COLUMNS; lane++) {
+    for (let lane = 0; lane < keys; lane++) {
       const x = trackX + lane * columnWidth;
       const pressed = heldLanes.has(lane);
       if (isTouch) {
         // Pads that show where to put the thumbs
         ctx.globalAlpha = pressed ? 0.35 : 0.08;
-        ctx.fillStyle = laneColor(lane);
+        ctx.fillStyle = LANE_COLORS[keys][lane];
         ctx.fillRect(x + 3, hitLineY + 6, columnWidth - 6, height - hitLineY - 12);
         ctx.globalAlpha = 1;
       }
@@ -419,7 +428,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
       
       if (maxY > -100 && minY < height + 100) {
         const x = trackX + note.column * columnWidth + (columnWidth - noteWidth) / 2;
-        const color = laneColor(note.column);
+        const color = LANE_COLORS[keys][note.column];
         
         // Render based on Skin
         const drawNoteHead = (px: number, py: number) => {
@@ -481,7 +490,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     if (currentTime > level.duration + 1) {
       onGameOver({
         ...scoreRef.current,
-        levelTitle: level.title
+        total: level.notes.length + level.notes.filter(note => note.duration).length
       });
       isRunningRef.current = false;
       return;
