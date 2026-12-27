@@ -38,7 +38,8 @@ export const generateLevel = async (difficultyStr: string): Promise<LevelData> =
   ];
 
   const notes: Note[] = [];
-  let currentTime = 2.0;
+  const firstBeat = 2.0;
+  let currentTime = firstBeat;
   let noteCounter = 0;
   const columnFreeTime = [0, 0, 0, 0];
 
@@ -109,5 +110,6 @@ export const generateLevel = async (difficultyStr: string): Promise<LevelData> =
     bpm,
     notes,
     duration: currentTime + 2,
+    firstBeat,
   };
 };

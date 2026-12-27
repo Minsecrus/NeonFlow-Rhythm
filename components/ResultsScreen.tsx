@@ -22,7 +22,7 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({ result, onRetry, o
 
         <div className="p-8 flex flex-col items-center">
           <h2 className="text-4xl font-bold text-white mb-2 uppercase tracking-widest">Mission Complete</h2>
-          <p className="text-[#00f3ff] font-mono mb-8 text-xl">{result.levelTitle}</p>
+          <p className="text-[#00f3ff] font-mono mb-8 text-xl text-center break-words max-w-full">{result.levelTitle}</p>
           
           <div className="grid grid-cols-2 gap-12 w-full mb-10">
             <div className="text-center">

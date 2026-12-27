@@ -17,8 +17,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
   // Game State Refs
   const startTimeRef = useRef<number>(0);
   const notesRef = useRef<Note[]>([]); 
-  const scoreRef = useRef({ perfect: 0, good: 0, miss: 0, combo: 0, score: 0 });
+  const scoreRef = useRef({ perfect: 0, good: 0, miss: 0, combo: 0, maxCombo: 0, score: 0 });
   const isRunningRef = useRef(false);
+  const runIdRef = useRef(0);
   const requestRef = useRef<number>(0);
   
   // React State
@@ -49,6 +50,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
 
   // Start / Restart Game Logic
   const startGame = useCallback(async () => {
+    const runId = ++runIdRef.current;
     setIsReady(false);
     setIsPaused(false);
     
@@ -62,19 +64,26 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     });
 
     notesRef.current = processedNotes;
-    scoreRef.current = { perfect: 0, good: 0, miss: 0, combo: 0, score: 0 };
+    scoreRef.current = { perfect: 0, good: 0, miss: 0, combo: 0, maxCombo: 0, score: 0 };
+    keyPressesRef.current = [false, false, false, false];
     setHudState({ score: 0, combo: 0, judgment: Judgment.NONE, timingDiff: 0 });
 
     // Audio Setup
+    audioService.stop(); // Before init, which would let a paused song sound again
     await audioService.init();
-    audioService.stop(); 
+    // Restarted or left while the audio context was resuming: this run must not make sound
+    if (runId !== runIdRef.current) return;
     
     // Schedule
     const now = audioService.getCurrentTime();
     const effectiveStartTime = now + LEAD_IN_TIME;
     
-    // Updated: Pass BPM and Duration for correct background rhythm
-    audioService.scheduleMusic(level.bpm, level.duration, effectiveStartTime);
+    if (level.audio) {
+      audioService.playSong(level.audio, effectiveStartTime);
+    } else {
+      // Updated: Pass BPM and Duration for correct background rhythm
+      audioService.scheduleMusic(level.bpm, level.duration, effectiveStartTime, level.firstBeat);
+    }
     
     // Visual start time is shifted by offset
     startTimeRef.current = effectiveStartTime + (settings.audioOffset / 1000);
@@ -89,6 +98,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
   useEffect(() => {
     startGame();
     return () => {
+      runIdRef.current++;
       isRunningRef.current = false;
       cancelAnimationFrame(requestRef.current);
       audioService.stop();
@@ -112,10 +122,43 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     }
   }, [isReady]);
 
+  // The song keeps playing in a hidden tab while the game loop does not, so pause instead
+  useEffect(() => {
+    const pauseWhenHidden = () => {
+      if (document.hidden && isRunningRef.current) togglePause();
+    };
+    pauseWhenHidden(); // The tab may have been hidden before the game was ready
+    document.addEventListener('visibilitychange', pauseWhenHidden);
+    return () => document.removeEventListener('visibilitychange', pauseWhenHidden);
+  }, [togglePause]);
+
+  const addHit = (points: number) => {
+    const stats = scoreRef.current;
+    stats.score += points;
+    stats.combo++;
+    stats.maxCombo = Math.max(stats.maxCombo, stats.combo);
+  };
+
+  const completeHold = (note: Note) => {
+    note.finished = true;
+    note.isHolding = false;
+    scoreRef.current.perfect++;
+    addHit(200);
+    setHudState(prev => ({ ...prev, score: scoreRef.current.score, combo: scoreRef.current.combo }));
+  };
+
+  const breakHold = (note: Note) => {
+    note.missed = true;
+    note.isHolding = false;
+    scoreRef.current.miss++;
+    scoreRef.current.combo = 0;
+    setHudState(prev => ({ ...prev, combo: 0, judgment: Judgment.MISS }));
+  };
+
   // Input Handling: Key Down
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     if (e.key === 'Escape') {
-      togglePause();
+      if (!e.repeat) togglePause();
       return;
     }
 
@@ -148,13 +191,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
       if (absDiff <= HIT_WINDOW_PERFECT) {
         judgment = Judgment.PERFECT;
         scoreRef.current.perfect++;
-        scoreRef.current.score += 300 + (scoreRef.current.combo * 10);
-        scoreRef.current.combo++;
+        addHit(300 + (scoreRef.current.combo * 10));
       } else if (absDiff <= HIT_WINDOW_GOOD) {
         judgment = Judgment.GOOD;
         scoreRef.current.good++;
-        scoreRef.current.score += 100 + (scoreRef.current.combo * 5);
-        scoreRef.current.combo++;
+        addHit(100 + (scoreRef.current.combo * 5));
       }
 
       if (judgment !== Judgment.MISS) {
@@ -187,17 +228,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
 
       const holdingNote = notesRef.current.find(n => n.column === keyIndex && n.isHolding && !n.finished);
       if (holdingNote) {
-        holdingNote.isHolding = false;
         const currentTime = audioService.getCurrentTime() - startTimeRef.current;
         const endTime = holdingNote.time + (holdingNote.duration || 0);
         
         if (endTime - currentTime > HIT_WINDOW_GOOD) {
-           holdingNote.missed = true;
-           scoreRef.current.miss++;
-           scoreRef.current.combo = 0;
-           setHudState(prev => ({ ...prev, combo: 0, judgment: Judgment.MISS }));
+           breakHold(holdingNote);
         } else {
-           holdingNote.finished = true;
+           completeHold(holdingNote);
         }
       }
     }
@@ -236,23 +273,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     notesRef.current.forEach(note => {
       if (note.isHolding && !note.finished) {
         const endTime = note.time + (note.duration || 0);
-        if (!keyPressesRef.current[note.column]) {
-           note.isHolding = false;
-           if (endTime - currentTime > HIT_WINDOW_GOOD) {
-             note.missed = true;
-             scoreRef.current.miss++;
-             scoreRef.current.combo = 0;
-             setHudState(prev => ({ ...prev, combo: 0, judgment: Judgment.MISS }));
-           }
-        }
-        if (currentTime >= endTime) {
-          note.finished = true;
-          note.isHolding = false;
-          scoreRef.current.score += 200; 
-          scoreRef.current.perfect++;
-          scoreRef.current.combo++;
-          setHudState(prev => ({ ...prev, score: scoreRef.current.score, combo: scoreRef.current.combo }));
-        }
+        // Releases are judged in handleKeyUp; only the natural end of a hold is left to detect here
+        if (currentTime >= endTime) completeHold(note);
       }
     });
 
@@ -296,6 +318,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     ctx.lineTo(trackX + TRACK_WIDTH, hitLineY);
     ctx.stroke();
     ctx.shadowBlur = 0;
+
+    // Song Progress
+    const progress = Math.min(1, Math.max(0, currentTime / level.duration));
+    ctx.fillStyle = '#ff00ff';
+    ctx.fillRect(trackX, 0, TRACK_WIDTH * progress, 3);
 
     // Key Press Feedback
     keyPressesRef.current.forEach((pressed, index) => {
@@ -404,7 +431,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     if (currentTime > level.duration + 1) {
       onGameOver({
         ...scoreRef.current,
-        maxCombo: scoreRef.current.combo,
         levelTitle: level.title
       });
       isRunningRef.current = false;

@@ -1,13 +1,19 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button } from './Button';
+import { useFileDrop } from './useFileDrop';
 import { LevelData } from '../types';
 import { PRESET_LEVELS } from '../services/presetLevels';
+import { DEMO_SONGS, type DemoSong } from '../services/demoSongs';
+import { deleteSong, listSongs, type ImportedSong } from '../services/songStore';
 
 interface MainMenuProps {
   onStartTutorial: () => void;
   onGenerate: (difficulty: string) => void;
   onOpenSettings: () => void;
   onPlayLevel: (level: LevelData) => void;
+  onImportFile: (file: File) => void;
+  onOpenSong: (song: ImportedSong) => void;
+  onOpenDemo: (song: DemoSong) => void;
   isGenerating: boolean;
 }
 
@@ -16,8 +22,29 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onGenerate, 
   onOpenSettings, 
   onPlayLevel,
+  onImportFile,
+  onOpenSong,
+  onOpenDemo,
   isGenerating 
 }) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [songs, setSongs] = useState<ImportedSong[]>([]);
+  const isDragging = useFileDrop(onImportFile);
+
+  useEffect(() => {
+    listSongs().then(setSongs, error => console.warn('Could not read imported songs', error));
+  }, []);
+
+  const handleDelete = async (song: ImportedSong) => {
+    if (!window.confirm(`Remove "${song.title}" from this browser? The original file is not touched.`)) return;
+    try {
+      await deleteSong(song.id);
+      setSongs(current => current.filter(({ id }) => id !== song.id));
+    } catch (error) {
+      console.warn('Could not remove the song', error);
+    }
+  };
+
   return (
     <div className="flex flex-col items-center justify-center min-h-screen p-4 relative overflow-hidden">
       {/* Decorative Grid Background */}
@@ -53,6 +80,24 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </Button>
               </div>
 
+              <h3 className="text-cyan-400 text-xs font-mono mt-4 mb-1 uppercase tracking-widest border-b border-cyan-900 pb-2">Your Music</h3>
+              <Button onClick={() => fileInputRef.current?.click()} className={isDragging ? 'shadow-[0_0_30px_#00f3ff]' : ''}>
+                {isDragging ? 'Drop to Import' : 'Import Audio'}
+              </Button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus"
+                className="hidden"
+                onChange={event => {
+                  const file = event.target.files?.[0];
+                  if (file) onImportFile(file);
+                }}
+              />
+              <p className="text-xs text-gray-400">
+                Turns any song into a chart. Pick a file or drop it here. It never leaves this device.
+              </p>
+
               <h3 className="text-cyan-400 text-xs font-mono mt-4 mb-1 uppercase tracking-widest border-b border-cyan-900 pb-2">Procedural Generation</h3>
               <div className="grid grid-cols-2 gap-4">
                 <Button variant="secondary" onClick={() => onGenerate("Easy")} disabled={isGenerating}>
@@ -73,6 +118,33 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     Song Library
                 </h3>
                 <div className="space-y-3">
+                    {songs.map(song => (
+                        <div key={song.id} className="flex border border-gray-800 hover:border-[#ff00ff] bg-black/40 transition-colors">
+                            <button onClick={() => onOpenSong(song)} className="flex-1 min-w-0 p-3 text-left">
+                                <div className="font-bold truncate">{song.title}</div>
+                                <div className="text-xs text-gray-400 font-mono">
+                                    BPM: {Math.round(song.analysis.bpm * song.tempoFactor)} // {Math.floor(song.analysis.duration)}s
+                                </div>
+                            </button>
+                            <button
+                                onClick={() => handleDelete(song)}
+                                aria-label={`Remove ${song.title}`}
+                                className="px-4 text-gray-400 hover:text-red-400"
+                            >
+                                &times;
+                            </button>
+                        </div>
+                    ))}
+                    {DEMO_SONGS.map(song => (
+                        <button
+                            key={song.file}
+                            onClick={() => onOpenDemo(song)}
+                            className="block w-full p-3 text-left border border-gray-800 hover:border-[#00f3ff] hover:text-[#00f3ff] bg-black/40 transition-colors"
+                        >
+                            <div className="font-bold truncate">{song.title}</div>
+                            <div className="text-xs text-gray-400 font-mono truncate">{song.performer} // {song.duration}s</div>
+                        </button>
+                    ))}
                     {PRESET_LEVELS.map((level, i) => (
                         <div key={i} 
                             onClick={() => onPlayLevel(level)}

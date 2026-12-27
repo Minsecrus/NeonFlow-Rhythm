@@ -36,7 +36,8 @@ const generateTrack = (
     difficulty,
     bpm,
     notes,
-    duration
+    duration,
+    firstBeat: START_OFFSET
   };
 };
 

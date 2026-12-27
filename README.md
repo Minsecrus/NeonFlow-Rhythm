@@ -1,11 +1,14 @@
 # NeonFlow Rhythm
 
 NeonFlow Rhythm is a cyberpunk-styled 4-key rhythm game built with React and Vite.
-It includes preset tracks, local procedural chart generation, keyboard timing,
-hold notes, scoring, calibration, and a neon arcade interface.
+It includes an auto-charter that turns your own audio files into playable charts,
+preset tracks, local procedural chart generation, keyboard timing, hold notes,
+scoring, calibration, and a neon arcade interface.
 
 ## Features
 
+- Auto-charter: import an audio file and play it on four difficulties
+- Six public domain recordings to try it on, charted the moment you open them
 - 4-lane rhythm gameplay with tap and hold notes
 - Built-in preset charts across multiple difficulties
 - Local procedural chart generation for quick replay variety
@@ -17,9 +20,26 @@ hold notes, scoring, calibration, and a neon arcade interface.
 
 Use `D`, `F`, `J`, and `K` for the four lanes.
 
+## Playing Your Own Music
+
+Choose **Import Audio** on the main menu, or drop a file onto the menu. Any format
+your browser can decode works, such as MP3, WAV, OGG, FLAC or M4A, from 5 seconds
+to 12 minutes and up to 200 MB.
+
+The song is analyzed in a background worker inside your browser. It is never
+uploaded. Imported songs are kept in this browser's storage, so they are still in
+the Song Library after a reload.
+
+- If the beat feels twice too fast or too slow, switch the tempo to `1/2x` or `2x`.
+- **New Pattern** keeps the rhythm and deals the lanes again.
+- If every hit reads early or late, run the calibration wizard in Settings.
+
+The code lives in `services/autochart`: `analyze.ts` finds the beats and attacks,
+and `chartGenerator.ts` turns them into notes.
+
 ## Local Development
 
-Prerequisites: Node.js 20 or newer.
+Prerequisites: Node.js 20 or newer. Running the tests needs Node.js 22.18 or newer.
 
 ```bash
 npm install
@@ -30,6 +50,12 @@ Build the production version:
 
 ```bash
 npm run build
+```
+
+Run the auto-charter tests:
+
+```bash
+npm test
 ```
 
 Preview the production build locally:
@@ -49,4 +75,5 @@ deployment source.
 
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+MIT License. See [LICENSE](LICENSE). The recordings in `public/songs` are in the
+public domain or CC0, see [CREDITS.md](public/songs/CREDITS.md).

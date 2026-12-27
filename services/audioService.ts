@@ -12,6 +12,8 @@ export class AudioService {
   private volMusic = 1.0;
   private volSfx = 1.0;
 
+  private wantsSuspend = false;
+
   constructor() {
     const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
     if (AudioContextClass) {
@@ -21,9 +23,7 @@ export class AudioService {
 
   public async init() {
     if (!this.ctx) return;
-    if (this.ctx.state === 'suspended') {
-      await this.ctx.resume();
-    }
+    await this.resume();
     
     // Create Node Graph: Sources -> [MusicGain/SFXGain] -> MasterGain -> Destination
     if (!this.masterGain) {
@@ -61,14 +61,18 @@ export class AudioService {
   }
 
   public async suspend() {
+    this.wantsSuspend = true;
     if (this.ctx && this.ctx.state === 'running') {
       await this.ctx.suspend();
     }
   }
 
   public async resume() {
+    this.wantsSuspend = false;
     if (this.ctx && this.ctx.state === 'suspended') {
       await this.ctx.resume();
+      // Paused again while the context was still waking up
+      if (this.wantsSuspend) await this.ctx.suspend();
     }
   }
 
@@ -80,6 +84,24 @@ export class AudioService {
       } catch (e) { }
     });
     this.scheduledNodes = [];
+  }
+
+  /** Decodes a whole file. Analysis and playback share this buffer, so their clocks agree. */
+  public async decode(data: ArrayBuffer): Promise<AudioBuffer> {
+    if (!this.ctx) throw new Error('Web Audio is not available in this browser.');
+    return this.ctx.decodeAudioData(data);
+  }
+
+  public playSong(buffer: AudioBuffer, startTime: number) {
+    if (!this.ctx || !this.musicGain) return;
+
+    this.stop();
+
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.musicGain);
+    source.start(startTime);
+    this.scheduledNodes.push(source);
   }
 
   public getCurrentTime(): number {
@@ -136,7 +158,7 @@ export class AudioService {
   }
 
   public playBeat(time: number, isKick: boolean) {
-    if (!this.ctx || !this.musicGain) return;
+    if (!this.ctx || !this.masterGain) return;
 
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -153,20 +175,23 @@ export class AudioService {
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
     }
 
+    // Straight to master: calibration needs this beat even with the music turned down
     osc.connect(gain);
-    gain.connect(this.musicGain);
+    gain.connect(this.masterGain);
 
     osc.start(time);
     osc.stop(time + 0.5);
     this.scheduledNodes.push(osc);
   }
 
-  public scheduleMusic(bpm: number, duration: number, startTime: number) {
+  /** `firstBeat` is the chart time (seconds) of any one beat; the kick is phased to land on it. */
+  public scheduleMusic(bpm: number, duration: number, startTime: number, firstBeat = 0) {
     if (!this.ctx || !this.musicGain) return;
     
     this.stop();
 
     const secondsPerBeat = 60 / bpm;
+    const beatPhase = firstBeat % secondsPerBeat;
     // Add a bit of buffer to duration
     const totalDuration = duration + 2; 
 
@@ -189,7 +214,7 @@ export class AudioService {
     const totalBeats = Math.ceil(totalDuration / secondsPerBeat);
 
     for (let i = 0; i < totalBeats; i++) {
-        const beatTime = startTime + i * secondsPerBeat;
+        const beatTime = startTime + beatPhase + i * secondsPerBeat;
         
         // Kick on beat 1, 2, 3, 4
         // Hi-hats on off-beats (standard 4/4) or every beat

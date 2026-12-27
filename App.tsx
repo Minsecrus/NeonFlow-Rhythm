@@ -1,17 +1,20 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { GameCanvas } from './components/GameCanvas';
 import { SettingsScreen } from './components/SettingsScreen';
 import { MainMenu } from './components/MainMenu';
 import { ResultsScreen } from './components/ResultsScreen';
+import { TrackSetupScreen, type TrackSource } from './components/TrackSetupScreen';
 import { generateLevel } from './services/proceduralLevelService';
-import { LevelData, GameResult, ScreenState, GameSettings, DEFAULT_SETTINGS } from './types';
+import { loadSettings, saveSettings as storeSettings } from './services/settingsStore';
+import { LevelData, GameResult, ScreenState, GameSettings } from './types';
 
 // Default starter level
 const TUTORIAL_LEVEL: LevelData = {
   title: "Neon Tutorial",
   difficulty: "Easy",
-  bpm: 100,
+  bpm: 120,
   duration: 10,
+  firstBeat: 2.0,
   notes: [
     { id: '1', time: 2.0, column: 0 },
     { id: '2', time: 3.0, column: 1 },
@@ -30,12 +33,20 @@ const App: React.FC = () => {
   const [currentLevel, setCurrentLevel] = useState<LevelData>(TUTORIAL_LEVEL);
   const [lastResult, setLastResult] = useState<GameResult | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<GameSettings>(loadSettings);
+  const [trackSource, setTrackSource] = useState<TrackSource | null>(null);
 
   const handleStartGame = (level: LevelData) => {
     setCurrentLevel(level);
     setScreen(ScreenState.PLAYING);
   };
+
+  const openTrack = (source: TrackSource) => {
+    setTrackSource(source);
+    setScreen(ScreenState.TRACK_SETUP);
+  };
+
+  const handleImportFile = useCallback((file: File) => openTrack({ kind: 'file', file }), []);
 
   const handleGenerate = async (difficulty: string) => {
     setIsGenerating(true);
@@ -57,6 +68,7 @@ const App: React.FC = () => {
 
   const saveSettings = (newSettings: GameSettings) => {
     setSettings(newSettings);
+    storeSettings(newSettings);
     setScreen(ScreenState.MENU);
   };
 
@@ -82,7 +94,20 @@ const App: React.FC = () => {
           onGenerate={handleGenerate}
           onOpenSettings={() => setScreen(ScreenState.SETTINGS)}
           onPlayLevel={handleStartGame}
+          onImportFile={handleImportFile}
+          onOpenSong={song => openTrack({ kind: 'library', song })}
+          onOpenDemo={song => openTrack({ kind: 'demo', song })}
           isGenerating={isGenerating}
+        />
+      )}
+
+      {/* TRACK SETUP SCREEN */}
+      {screen === ScreenState.TRACK_SETUP && trackSource && (
+        <TrackSetupScreen
+          source={trackSource}
+          onFile={handleImportFile}
+          onPlay={handleStartGame}
+          onBack={() => setScreen(ScreenState.MENU)}
         />
       )}
 

@@ -2,6 +2,7 @@ export enum ScreenState {
   MENU = 'MENU',
   PLAYING = 'PLAYING',
   RESULTS = 'RESULTS',
+  TRACK_SETUP = 'TRACK_SETUP',
   GENERATING = 'GENERATING',
   SETTINGS = 'SETTINGS'
 }
@@ -25,6 +26,8 @@ export interface LevelData {
   bpm: number;
   notes: Note[];
   duration: number;
+  firstBeat?: number; // Chart time (seconds) of a beat, keeps the synth backing in phase with the notes
+  audio?: AudioBuffer; // Imported song. When set it replaces the synth backing.
 }
 
 export interface GameResult {

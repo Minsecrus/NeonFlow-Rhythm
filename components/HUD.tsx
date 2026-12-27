@@ -33,8 +33,8 @@ export const HUD: React.FC<HUDProps> = ({
           </h1>
           <span className="text-sm text-cyan-400 tracking-widest uppercase">Score</span>
         </div>
-        <div className="text-right">
-          <h2 className="text-2xl font-bold text-white tracking-wider">{level.title}</h2>
+        <div className="text-right min-w-0">
+          <h2 className="text-2xl font-bold text-white tracking-wider truncate max-w-[16rem]">{level.title}</h2>
           <span className="text-xs text-gray-400 uppercase tracking-[0.2em]">{level.difficulty}</span>
         </div>
       </div>
