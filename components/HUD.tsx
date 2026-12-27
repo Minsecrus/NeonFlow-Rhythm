@@ -9,6 +9,7 @@ interface HUDProps {
   level: LevelData;
   settings: GameSettings;
   isPaused: boolean;
+  isTouch: boolean;
   onPause: () => void;
 }
 
@@ -20,23 +21,30 @@ export const HUD: React.FC<HUDProps> = ({
   level,
   settings,
   isPaused,
+  isTouch,
   onPause
 }) => {
   return (
-    <div className={`absolute top-0 left-0 w-full h-full pointer-events-none z-20 flex flex-col justify-between p-8 max-w-4xl mx-auto left-0 right-0 transition-opacity duration-200 ${isPaused ? 'opacity-20 blur-sm' : 'opacity-100'}`}>
+    <div className={`absolute top-0 left-0 w-full h-full pointer-events-none z-20 flex flex-col justify-between p-4 sm:p-8 max-w-4xl mx-auto left-0 right-0 transition-opacity duration-200 ${isPaused ? 'opacity-20 blur-sm' : 'opacity-100'}`}>
       
       {/* Top Bar */}
-      <div className="flex justify-between items-start">
+      <div className="flex justify-between items-start gap-3">
         <div className="flex flex-col">
-          <h1 className="text-4xl font-bold font-mono text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
+          <h1 className="text-3xl sm:text-4xl font-bold font-mono text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
             {score.toString().padStart(7, '0')}
           </h1>
           <span className="text-sm text-cyan-400 tracking-widest uppercase">Score</span>
         </div>
-        <div className="text-right min-w-0">
-          <h2 className="text-2xl font-bold text-white tracking-wider truncate max-w-[16rem]">{level.title}</h2>
+        <div className="text-right min-w-0 ml-auto">
+          <h2 className="text-xl sm:text-2xl font-bold text-white tracking-wider truncate max-w-[16rem]">{level.title}</h2>
           <span className="text-xs text-gray-400 uppercase tracking-[0.2em]">{level.difficulty}</span>
         </div>
+        {isTouch && (
+          <button onClick={onPause} aria-label="Pause" className="pointer-events-auto shrink-0 w-12 h-12 flex items-center justify-center gap-1.5 border border-gray-600 bg-black/40">
+            <span className="w-1.5 h-5 bg-white" />
+            <span className="w-1.5 h-5 bg-white" />
+          </button>
+        )}
       </div>
 
       {/* Center Judgment Area */}
@@ -67,19 +75,21 @@ export const HUD: React.FC<HUDProps> = ({
       </div>
 
       {/* Bottom Controls */}
-      <div className="flex justify-between items-end pointer-events-auto">
-        <button onClick={onPause} className="text-xs text-gray-500 hover:text-white border border-gray-800 hover:border-white px-4 py-2 transition-colors uppercase tracking-widest">
-          Pause (ESC)
-        </button>
-        
-        <div className="flex gap-4">
-          {settings.keyBindings.map((k, i) => (
-            <div key={i} className="w-12 h-12 border border-gray-700 flex items-center justify-center text-gray-500 font-mono text-xl uppercase">
-              {k}
-            </div>
-          ))}
+      {!isTouch && (
+        <div className="flex justify-between items-end">
+          <button onClick={onPause} className="pointer-events-auto text-xs text-gray-500 hover:text-white border border-gray-800 hover:border-white px-4 py-2 transition-colors uppercase tracking-widest">
+            Pause (ESC)
+          </button>
+          
+          <div className="flex gap-4">
+            {settings.keyBindings.map((k, i) => (
+              <div key={i} className="w-12 h-12 border border-gray-700 flex items-center justify-center text-gray-500 font-mono text-xl uppercase">
+                {k}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

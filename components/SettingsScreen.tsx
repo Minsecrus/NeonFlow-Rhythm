@@ -92,11 +92,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ settings, onSave
 
   return (
     <div className="min-h-screen bg-[#050508] text-white p-4 flex flex-col items-center overflow-y-auto">
-      <div className="w-full max-w-3xl mb-8 mt-4 flex justify-between items-center border-b border-gray-800 pb-4">
+      <div className="w-full max-w-3xl mb-8 mt-4 flex flex-col sm:flex-row gap-4 justify-between sm:items-center border-b border-gray-800 pb-4">
         <h2 className="text-3xl font-black italic tracking-tighter text-white">SYSTEM CONFIG</h2>
-        <div className="space-x-4">
-            <Button variant="secondary" onClick={onBack}>Cancel</Button>
-            <Button onClick={() => onSave(localSettings)}>Save & Exit</Button>
+        <div className="flex gap-4">
+            <Button variant="secondary" className="flex-1 sm:flex-none" onClick={onBack}>Cancel</Button>
+            <Button className="flex-1 sm:flex-none" onClick={() => onSave(localSettings)}>Save & Exit</Button>
         </div>
       </div>
 
@@ -109,7 +109,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ settings, onSave
                     setActiveTab(tab);
                     setEditingKeyIndex(null);
                 }}
-                className={`flex-1 py-2 px-4 font-mono font-bold tracking-widest border-b-2 transition-colors whitespace-nowrap
+                className={`flex-1 py-3 sm:py-2 px-1 sm:px-4 font-mono font-bold text-sm sm:text-base sm:tracking-widest border-b-2 transition-colors whitespace-nowrap
                     ${activeTab === tab ? 'border-[#00f3ff] text-[#00f3ff] bg-[#00f3ff]/5' : 'border-gray-800 text-gray-500 hover:text-gray-300'}`}
             >
                 {tab}
@@ -117,7 +117,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ settings, onSave
         ))}
       </div>
 
-      <div className="w-full max-w-3xl bg-[#0a0a12] border border-gray-800 p-8 shadow-[0_0_50px_rgba(0,0,0,0.5)] relative">
+      <div className="w-full max-w-3xl bg-[#0a0a12] border border-gray-800 p-4 sm:p-8 shadow-[0_0_50px_rgba(0,0,0,0.5)] relative">
          {/* Tech decoration */}
          <div className="absolute top-0 right-0 p-2 opacity-30">
             <svg width="100" height="100" viewBox="0 0 100 100" fill="none">
@@ -241,13 +241,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ settings, onSave
          {activeTab === 'CONTROLS' && (
              <div>
                 <h3 className="text-[#00f3ff] text-xs font-bold uppercase mb-6 tracking-widest">Key Bindings (PC)</h3>
-                <div className="flex justify-center gap-6">
+                <div className="flex justify-center gap-2 sm:gap-6">
                     {localSettings.keyBindings.map((key, index) => (
                         <div key={index} className="flex flex-col items-center">
                             <span className="text-gray-500 text-xs mb-2 font-mono">LANE {index + 1}</span>
                             <button
                                 onClick={() => handleKeyBinding(index)}
-                                className={`w-20 h-20 border-2 flex items-center justify-center text-2xl font-mono uppercase transition-all
+                                className={`w-14 h-14 sm:w-20 sm:h-20 border-2 flex items-center justify-center text-2xl font-mono uppercase transition-all
                                     ${editingKeyIndex === index 
                                         ? 'border-[#ff00ff] text-[#ff00ff] animate-pulse shadow-[0_0_20px_#ff00ff]' 
                                         : 'border-gray-700 text-white hover:border-[#00f3ff] hover:text-[#00f3ff]'}`}
@@ -260,6 +260,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ settings, onSave
                 <div className="mt-8 text-center text-sm text-gray-500 font-mono">
                     Click a key box to rebind. Press the desired key on your keyboard.
                 </div>
+                <h3 className="text-[#00f3ff] text-xs font-bold uppercase mt-8 mb-4 tracking-widest">Touch</h3>
+                <p className="text-sm text-gray-400 font-mono">
+                    Tap anywhere in a lane, at any height. Keep your finger down for hold notes.
+                </p>
              </div>
          )}
 

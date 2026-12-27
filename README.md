@@ -10,6 +10,7 @@ scoring, calibration, and a neon arcade interface.
 - Auto-charter: import an audio file and play it on four difficulties
 - Six public domain recordings to try it on, charted the moment you open them
 - 4-lane rhythm gameplay with tap and hold notes
+- Plays on phones and tablets with multi-touch, upright or sideways
 - Built-in preset charts across multiple difficulties
 - Local procedural chart generation for quick replay variety
 - Timing calibration, scroll speed, lane opacity, and hit sound settings
@@ -19,6 +20,10 @@ scoring, calibration, and a neon arcade interface.
 ## Controls
 
 Use `D`, `F`, `J`, and `K` for the four lanes.
+
+On a touch screen, tap anywhere in a lane, at any height. Keep your finger down for
+hold notes. Phones often play sound late, so run the calibration wizard in Settings
+once, with the headphones or speaker you play with.
 
 ## Playing Your Own Music
 

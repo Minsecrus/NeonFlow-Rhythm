@@ -140,7 +140,7 @@ export const TrackSetupScreen: React.FC<TrackSetupScreenProps> = ({ source, onFi
 
   return (
     <div className={`flex flex-col items-center justify-center min-h-screen p-4 ${isDragging ? 'bg-[#00f3ff]/10' : ''}`}>
-      <div className="w-full max-w-2xl border border-[#00f3ff]/30 bg-[#0a0a12]/90 p-8">
+      <div className="w-full max-w-2xl border border-[#00f3ff]/30 bg-[#0a0a12]/90 p-4 sm:p-8">
         <h2 className="text-3xl font-bold tracking-wider break-words mb-6">{title}</h2>
 
         {(phase.name === 'decoding' || phase.name === 'analyzing') && (
@@ -202,7 +202,7 @@ export const TrackSetupScreen: React.FC<TrackSetupScreenProps> = ({ source, onFi
                   key={factor}
                   onClick={() => changeTempo(factor)}
                   aria-pressed={factor === phase.song.tempoFactor}
-                  className={`px-3 py-1 border ${factor === phase.song.tempoFactor
+                  className={`px-3 py-2 sm:py-1 border ${factor === phase.song.tempoFactor
                     ? 'border-[#00f3ff] text-[#00f3ff]'
                     : 'border-gray-700 text-gray-400 hover:border-gray-400'}`}
                 >
@@ -211,7 +211,7 @@ export const TrackSetupScreen: React.FC<TrackSetupScreenProps> = ({ source, onFi
               ))}
               <button
                 onClick={() => setSeed(value => value + 1)}
-                className="ml-auto px-3 py-1 border border-gray-700 text-gray-300 hover:border-gray-400"
+                className="ml-auto px-3 py-2 sm:py-1 border border-gray-700 text-gray-300 hover:border-gray-400"
               >
                 New Pattern
               </button>

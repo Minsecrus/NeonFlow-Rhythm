@@ -18,7 +18,14 @@ export class AudioService {
     const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
     if (AudioContextClass) {
       this.ctx = new AudioContextClass();
+      // Phones only allow sound to start inside a tap, and some songs start a while after the tap that opened them
+      window.addEventListener('click', () => {
+        if (!this.wantsSuspend) this.resume();
+      }, true);
     }
+    // Otherwise the silent switch of an iPhone also silences the game
+    const { audioSession } = navigator as any;
+    if (audioSession) audioSession.type = 'playback';
   }
 
   public async init() {
@@ -62,14 +69,13 @@ export class AudioService {
 
   public async suspend() {
     this.wantsSuspend = true;
-    if (this.ctx && this.ctx.state === 'running') {
-      await this.ctx.suspend();
-    }
+    // Whatever the state: iOS interrupts the audio of a hidden page, and would play on by itself afterwards
+    await this.ctx?.suspend();
   }
 
   public async resume() {
     this.wantsSuspend = false;
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (this.ctx && this.ctx.state !== 'running') { // 'suspended', or 'interrupted' by a phone call on iOS
       await this.ctx.resume();
       // Paused again while the context was still waking up
       if (this.wantsSuspend) await this.ctx.suspend();

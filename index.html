@@ -8,6 +8,9 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
+        future: {
+          hoverOnlyWhenSupported: true, // Or a tapped button keeps its hover style on a touch screen
+        },
         theme: {
           extend: {
             animation: {
@@ -26,6 +29,10 @@
     <style>
       @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&display=swap');
       
+      html {
+        touch-action: manipulation; /* No zoom when a button is tapped twice in a row */
+      }
+
       body {
         background-color: #050508;
         color: #ffffff;
@@ -35,6 +42,16 @@
       
       .font-mono {
         font-family: 'Share Tech Mono', monospace;
+      }
+
+      /* Room for a fingertip around the thin sliders */
+      @media (pointer: coarse) {
+        input[type='range'] {
+          box-sizing: content-box;
+          margin-block: -12px;
+          padding-block: 12px;
+          background-clip: content-box;
+        }
       }
 
       /* Custom scrollbar */

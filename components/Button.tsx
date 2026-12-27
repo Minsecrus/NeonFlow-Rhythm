@@ -12,7 +12,7 @@ export const Button: React.FC<ButtonProps> = ({
   className = '',
   ...props 
 }) => {
-  const baseStyle = "relative overflow-hidden font-bold uppercase tracking-widest py-3 px-8 transition-all duration-300 clip-path-polygon focus:outline-none";
+  const baseStyle = "relative overflow-hidden font-bold uppercase tracking-wider sm:tracking-widest py-3 px-4 sm:px-8 transition-all duration-300 clip-path-polygon focus:outline-none";
   
   const variants = {
     primary: "bg-[#00f3ff] text-black hover:bg-white hover:shadow-[0_0_20px_#00f3ff]",

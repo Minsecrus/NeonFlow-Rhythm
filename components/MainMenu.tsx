@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button } from './Button';
 import { useFileDrop } from './useFileDrop';
+import { useTouchScreen } from './useTouchScreen';
 import { LevelData } from '../types';
 import { PRESET_LEVELS } from '../services/presetLevels';
 import { DEMO_SONGS, type DemoSong } from '../services/demoSongs';
@@ -30,6 +31,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [songs, setSongs] = useState<ImportedSong[]>([]);
   const isDragging = useFileDrop(onImportFile);
+  const isTouch = useTouchScreen();
 
   useEffect(() => {
     listSongs().then(setSongs, error => console.warn('Could not read imported songs', error));
@@ -58,17 +60,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
       <div className="z-10 text-center max-w-xl w-full">
         <div className="mb-8 relative group">
-          <h1 className="text-7xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-[#00f3ff] to-[#ff00ff] drop-shadow-[0_0_20px_rgba(0,243,255,0.5)] transform -skew-x-12">
+          <h1 className="text-6xl sm:text-7xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-[#00f3ff] to-[#ff00ff] drop-shadow-[0_0_20px_rgba(0,243,255,0.5)] transform -skew-x-12">
             NEON FLOW
           </h1>
-          <div className="text-sm font-mono text-gray-400 tracking-[0.5em] mt-2 uppercase">Procedural Rhythm Engine</div>
+          <div className="text-sm font-mono text-gray-400 tracking-[0.25em] sm:tracking-[0.5em] mt-2 uppercase">Procedural Rhythm Engine</div>
         </div>
 
         <div className="flex flex-col gap-6">
           
           {/* Main Controls */}
           <div className="p-1 border border-cyan-900/50 bg-[#0a0a12]/80 backdrop-blur-sm w-full">
-            <div className="p-6 border border-cyan-500/20 flex flex-col gap-4">
+            <div className="p-4 sm:p-6 border border-cyan-500/20 flex flex-col gap-4">
               <h3 className="text-cyan-400 text-xs font-mono mb-1 uppercase tracking-widest border-b border-cyan-900 pb-2">Quick Access</h3>
               
               <div className="flex gap-4">
@@ -95,7 +97,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 }}
               />
               <p className="text-xs text-gray-400">
-                Turns any song into a chart. Pick a file or drop it here. It never leaves this device.
+                Turns any song into a chart. {isTouch ? 'Pick a file.' : 'Pick a file or drop it here.'} It never leaves this device.
               </p>
 
               <h3 className="text-cyan-400 text-xs font-mono mt-4 mb-1 uppercase tracking-widest border-b border-cyan-900 pb-2">Procedural Generation</h3>
@@ -112,7 +114,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           {/* Song Library */}
           <div className="p-1 border border-gray-800 bg-[#0a0a12]/50 backdrop-blur-sm w-full">
-            <div className="p-6">
+            <div className="p-4 sm:p-6">
                 <h3 className="text-gray-400 text-xs font-mono mb-4 uppercase tracking-widest flex items-center gap-2">
                     <span className="w-2 h-2 bg-gray-500 rounded-full"></span>
                     Song Library

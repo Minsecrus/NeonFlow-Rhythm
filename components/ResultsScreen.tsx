@@ -20,11 +20,11 @@ export const ResultsScreen: React.FC<ResultsScreenProps> = ({ result, onRetry, o
         <div className="absolute -bottom-1 -left-1 w-4 h-4 border-b-2 border-l-2 border-[#00f3ff]"></div>
         <div className="absolute -bottom-1 -right-1 w-4 h-4 border-b-2 border-r-2 border-[#00f3ff]"></div>
 
-        <div className="p-8 flex flex-col items-center">
-          <h2 className="text-4xl font-bold text-white mb-2 uppercase tracking-widest">Mission Complete</h2>
+        <div className="p-4 py-8 sm:p-8 flex flex-col items-center">
+          <h2 className="text-3xl sm:text-4xl font-bold text-white mb-2 uppercase tracking-widest text-center">Mission Complete</h2>
           <p className="text-[#00f3ff] font-mono mb-8 text-xl text-center break-words max-w-full">{result.levelTitle}</p>
           
-          <div className="grid grid-cols-2 gap-12 w-full mb-10">
+          <div className="grid sm:grid-cols-2 gap-8 sm:gap-12 w-full mb-10">
             <div className="text-center">
               <div className="text-6xl font-black text-white drop-shadow-[0_0_15px_rgba(255,255,255,0.5)]">
                 {result.score}

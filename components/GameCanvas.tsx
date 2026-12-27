@@ -1,8 +1,16 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Note, LevelData, GameSettings, BASE_APPROACH_RATE, HIT_WINDOW_PERFECT, HIT_WINDOW_GOOD, LEAD_IN_TIME, Judgment, GameResult } from '../types';
+import { Note, LevelData, GameSettings, BASE_APPROACH_RATE, COLUMNS, HIT_WINDOW_PERFECT, HIT_WINDOW_GOOD, LEAD_IN_TIME, Judgment, GameResult } from '../types';
 import { audioService } from '../services/audioService';
 import { HUD } from './HUD';
 import { PauseMenu } from './PauseMenu';
+import { laneAt, layOutPlayfield } from './playfield';
+import { useTouchScreen } from './useTouchScreen';
+
+const MAX_PIXEL_RATIO = 2; // Phones go up to 4, which costs frames and shows no difference
+
+const MAX_CIRCLE_RADIUS = 40; // Or circles in wide lanes would run into each other
+
+const laneColor = (column: number) => (column === 0 || column === 3 ? '#00f3ff' : '#ff00ff');
 
 interface GameCanvasProps {
   level: LevelData;
@@ -13,6 +21,8 @@ interface GameCanvasProps {
 
 export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameOver, onExit }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const touchLayerRef = useRef<HTMLDivElement>(null);
+  const isTouch = useTouchScreen();
   
   // Game State Refs
   const startTimeRef = useRef<number>(0);
@@ -32,14 +42,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
   const [isPaused, setIsPaused] = useState(false);
   const [isReady, setIsReady] = useState(false);
 
-  // Key press visuals
-  const keyPressesRef = useRef<boolean[]>([false, false, false, false]);
+  // What holds each lane down: a key, or a finger by its pointer id
+  const heldLanesRef = useRef(new Map<string | number, number>());
 
-  // Derived Constants
-  const TRACK_WIDTH = 320;
-  const NOTE_WIDTH = 70;
-  const HIT_LINE_Y_OFFSET = 100;
-  const APPROACH_RATE = BASE_APPROACH_RATE * settings.noteSpeed; // Apply User Speed
+  const playfieldRef = useRef(layOutPlayfield(0, 0, isTouch));
 
   // Apply Volume Settings on mount/update
   useEffect(() => {
@@ -65,7 +71,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
 
     notesRef.current = processedNotes;
     scoreRef.current = { perfect: 0, good: 0, miss: 0, combo: 0, maxCombo: 0, score: 0 };
-    keyPressesRef.current = [false, false, false, false];
+    heldLanesRef.current.clear();
     setHudState({ score: 0, combo: 0, judgment: Judgment.NONE, timingDiff: 0 });
 
     // Audio Setup
@@ -155,26 +161,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     setHudState(prev => ({ ...prev, combo: 0, judgment: Judgment.MISS }));
   };
 
-  // Input Handling: Key Down
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      if (!e.repeat) togglePause();
-      return;
-    }
-
+  const pressLane = useCallback((source: string | number, lane: number) => {
     if (!isRunningRef.current || isPaused) return;
 
-    // Use Custom Keybindings
-    const keyIndex = settings.keyBindings.indexOf(e.key.toLowerCase());
-    if (keyIndex === -1) return;
-
-    if (keyPressesRef.current[keyIndex]) return; 
-    keyPressesRef.current[keyIndex] = true;
+    if (heldLanesRef.current.has(source)) return;
+    heldLanesRef.current.set(source, lane);
 
     const currentTime = audioService.getCurrentTime() - startTimeRef.current;
     
     const notesInCol = notesRef.current.filter(n => 
-      n.column === keyIndex && 
+      n.column === lane && 
       !n.hit && 
       !n.missed &&
       !n.finished
@@ -208,7 +204,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
         }
 
         // Use selected SFX
-        audioService.playNoteSound(keyIndex, settings.sfxType);
+        audioService.playNoteSound(lane, settings.sfxType);
         
         setHudState({
           score: scoreRef.current.score,
@@ -218,27 +214,42 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
         });
       }
     }
-  }, [isPaused, togglePause, settings.keyBindings, settings.sfxType]);
+  }, [isPaused, settings.sfxType]);
 
-  // Input Handling: Key Up
-  const handleKeyUp = useCallback((e: KeyboardEvent) => {
-    const keyIndex = settings.keyBindings.indexOf(e.key.toLowerCase());
-    if (keyIndex !== -1) {
-      keyPressesRef.current[keyIndex] = false;
+  const releaseLane = useCallback((source: string | number) => {
+    const held = heldLanesRef.current;
+    const lane = held.get(source);
+    if (lane === undefined) return;
+    held.delete(source);
+    if ([...held.values()].includes(lane)) return; // Another finger is still on this lane
 
-      const holdingNote = notesRef.current.find(n => n.column === keyIndex && n.isHolding && !n.finished);
-      if (holdingNote) {
-        const currentTime = audioService.getCurrentTime() - startTimeRef.current;
-        const endTime = holdingNote.time + (holdingNote.duration || 0);
-        
-        if (endTime - currentTime > HIT_WINDOW_GOOD) {
-           breakHold(holdingNote);
-        } else {
-           completeHold(holdingNote);
-        }
+    const holdingNote = notesRef.current.find(n => n.column === lane && n.isHolding && !n.finished);
+    if (holdingNote) {
+      const currentTime = audioService.getCurrentTime() - startTimeRef.current;
+      const endTime = holdingNote.time + (holdingNote.duration || 0);
+      
+      if (endTime - currentTime > HIT_WINDOW_GOOD) {
+         breakHold(holdingNote);
+      } else {
+         completeHold(holdingNote);
       }
     }
-  }, [settings.keyBindings]);
+  }, []);
+
+  // Input Handling: Keyboard
+  const handleKeyDown = useCallback((e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      if (!e.repeat) togglePause();
+      return;
+    }
+
+    // Use Custom Keybindings
+    const key = e.key.toLowerCase();
+    const lane = settings.keyBindings.indexOf(key);
+    if (lane !== -1) pressLane(key, lane);
+  }, [togglePause, pressLane, settings.keyBindings]);
+
+  const handleKeyUp = useCallback((e: KeyboardEvent) => releaseLane(e.key.toLowerCase()), [releaseLane]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
@@ -249,6 +260,31 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     };
   }, [handleKeyDown, handleKeyUp]);
 
+  // Input Handling: Touch. A finger keeps the lane it landed on until it lifts, even if it slides.
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' || !canvasRef.current) return;
+    const x = e.clientX - canvasRef.current.getBoundingClientRect().left;
+    pressLane(e.pointerId, laneAt(playfieldRef.current, x));
+  };
+
+  useEffect(() => {
+    const handlePointerEnd = (e: PointerEvent) => releaseLane(e.pointerId);
+    window.addEventListener('pointerup', handlePointerEnd);
+    window.addEventListener('pointercancel', handlePointerEnd);
+    return () => {
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
+    };
+  }, [releaseLane]);
+
+  // Keeps the magnifier and the long-press menu away while a finger holds a note.
+  // React registers touchstart as passive, where preventDefault does nothing.
+  useEffect(() => {
+    const layer = touchLayerRef.current;
+    const preventDefault = (e: TouchEvent) => e.preventDefault();
+    layer?.addEventListener('touchstart', preventDefault, { passive: false });
+    return () => layer?.removeEventListener('touchstart', preventDefault);
+  }, []);
 
   // Main Game Loop
   const gameLoop = () => {
@@ -258,22 +294,28 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    if (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) {
-      canvas.width = canvas.clientWidth;
-      canvas.height = canvas.clientHeight;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+    const pixelWidth = Math.round(width * pixelRatio);
+    const pixelHeight = Math.round(height * pixelRatio);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
     }
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    const glow = (blur: number) => (settings.vfxIntensity === 'off' ? 0 : blur * pixelRatio); // The transform leaves shadows alone
 
     const currentTime = audioService.getCurrentTime() - startTimeRef.current;
-    const width = canvas.width;
-    const height = canvas.height;
-    const trackX = (width - TRACK_WIDTH) / 2;
-    const hitLineY = height - HIT_LINE_Y_OFFSET;
+    playfieldRef.current = layOutPlayfield(width, height, isTouch);
+    const { trackX, trackWidth, columnWidth, noteWidth, hitLineY, speedScale } = playfieldRef.current;
+    const approachRate = BASE_APPROACH_RATE * settings.noteSpeed * speedScale; // Apply User Speed
 
     // Hold Logic Update
     notesRef.current.forEach(note => {
       if (note.isHolding && !note.finished) {
         const endTime = note.time + (note.duration || 0);
-        // Releases are judged in handleKeyUp; only the natural end of a hold is left to detect here
+        // Releases are judged in releaseLane; only the natural end of a hold is left to detect here
         if (currentTime >= endTime) completeHold(note);
       }
     });
@@ -289,19 +331,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     gradient.addColorStop(0, '#0a0a12');
     gradient.addColorStop(1, '#141428');
     ctx.fillStyle = gradient;
-    ctx.fillRect(trackX, 0, TRACK_WIDTH, height);
+    ctx.fillRect(trackX, 0, trackWidth, height);
 
     // Background Dim Overlay
     if (settings.backgroundDim > 0) {
         ctx.fillStyle = `rgba(0,0,0,${settings.backgroundDim})`;
-        ctx.fillRect(trackX, 0, TRACK_WIDTH, height);
+        ctx.fillRect(trackX, 0, trackWidth, height);
     }
 
     // Grid Lines
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#1a1a3a';
     for (let i = 0; i <= 4; i++) {
-      const x = trackX + i * (TRACK_WIDTH / 4);
+      const x = trackX + i * columnWidth;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, height);
@@ -309,33 +351,41 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
     }
 
     // Hit Line
-    ctx.shadowBlur = settings.vfxIntensity !== 'off' ? 10 : 0;
+    ctx.shadowBlur = glow(10);
     ctx.shadowColor = '#00f3ff';
     ctx.strokeStyle = '#00f3ff';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(trackX, hitLineY);
-    ctx.lineTo(trackX + TRACK_WIDTH, hitLineY);
+    ctx.lineTo(trackX + trackWidth, hitLineY);
     ctx.stroke();
     ctx.shadowBlur = 0;
 
     // Song Progress
     const progress = Math.min(1, Math.max(0, currentTime / level.duration));
     ctx.fillStyle = '#ff00ff';
-    ctx.fillRect(trackX, 0, TRACK_WIDTH * progress, 3);
+    ctx.fillRect(trackX, 0, trackWidth * progress, 3);
 
     // Key Press Feedback
-    keyPressesRef.current.forEach((pressed, index) => {
+    const heldLanes = new Set(heldLanesRef.current.values());
+    for (let lane = 0; lane < COLUMNS; lane++) {
+      const x = trackX + lane * columnWidth;
+      const pressed = heldLanes.has(lane);
+      if (isTouch) {
+        // Pads that show where to put the thumbs
+        ctx.globalAlpha = pressed ? 0.35 : 0.08;
+        ctx.fillStyle = laneColor(lane);
+        ctx.fillRect(x + 3, hitLineY + 6, columnWidth - 6, height - hitLineY - 12);
+        ctx.globalAlpha = 1;
+      }
       if (pressed) {
-        const colWidth = TRACK_WIDTH / 4;
-        const x = trackX + index * colWidth;
         const grad = ctx.createLinearGradient(0, hitLineY - 50, 0, hitLineY + 20);
         grad.addColorStop(0, 'rgba(0, 243, 255, 0)');
         grad.addColorStop(1, 'rgba(0, 243, 255, 0.4)');
         ctx.fillStyle = grad;
-        ctx.fillRect(x, hitLineY - 50, colWidth, 70);
+        ctx.fillRect(x, hitLineY - 50, columnWidth, 70);
       }
-    });
+    }
 
     // Notes Rendering
     notesRef.current.forEach(note => {
@@ -344,16 +394,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
       const timeToHit = note.time - currentTime;
       const duration = note.duration || 0;
       
-      let headY = hitLineY - (timeToHit * APPROACH_RATE);
+      let headY = hitLineY - (timeToHit * approachRate);
       if (note.isHolding) headY = hitLineY;
 
       let tailY = headY;
       if (duration > 0) {
         if (note.isHolding) {
            const remaining = (note.time + duration) - currentTime;
-           tailY = hitLineY - (remaining * APPROACH_RATE);
+           tailY = hitLineY - (remaining * approachRate);
         } else {
-           tailY = headY - (duration * APPROACH_RATE);
+           tailY = headY - (duration * approachRate);
         }
       }
 
@@ -368,18 +418,18 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
       const minY = Math.min(headY, tailY);
       
       if (maxY > -100 && minY < height + 100) {
-        const colWidth = TRACK_WIDTH / 4;
-        const x = trackX + note.column * colWidth + (colWidth - NOTE_WIDTH) / 2;
-        const color = note.column === 0 || note.column === 3 ? '#00f3ff' : '#ff00ff';
+        const x = trackX + note.column * columnWidth + (columnWidth - noteWidth) / 2;
+        const color = laneColor(note.column);
         
         // Render based on Skin
         const drawNoteHead = (px: number, py: number) => {
             if (settings.noteSkin === 'circle') {
+                const radius = Math.min(noteWidth/2 - 2, MAX_CIRCLE_RADIUS);
                 ctx.beginPath();
-                ctx.arc(px + NOTE_WIDTH/2, py, NOTE_WIDTH/2 - 2, 0, Math.PI * 2);
+                ctx.arc(px + noteWidth/2, py, radius, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.beginPath();
-                ctx.arc(px + NOTE_WIDTH/2, py, NOTE_WIDTH/2 - 8, 0, Math.PI * 2);
+                ctx.arc(px + noteWidth/2, py, radius - 6, 0, Math.PI * 2);
                 ctx.fillStyle = '#fff';
                 ctx.fill();
                 ctx.fillStyle = color; // reset
@@ -387,15 +437,15 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
                  // Simplified Triangle
                  ctx.beginPath();
                  ctx.moveTo(px, py - 10);
-                 ctx.lineTo(px + NOTE_WIDTH, py - 10);
-                 ctx.lineTo(px + NOTE_WIDTH/2, py + 10);
+                 ctx.lineTo(px + noteWidth, py - 10);
+                 ctx.lineTo(px + noteWidth/2, py + 10);
                  ctx.fill();
             } else {
                 // Bar (Default)
                 const noteHeight = 20;
-                ctx.fillRect(px, py - noteHeight/2, NOTE_WIDTH, noteHeight);
+                ctx.fillRect(px, py - noteHeight/2, noteWidth, noteHeight);
                 ctx.fillStyle = '#ffffff';
-                ctx.fillRect(px + 5, py - 2, NOTE_WIDTH - 10, 4);
+                ctx.fillRect(px + 5, py - 2, noteWidth - 10, 4);
                 ctx.fillStyle = color;
             }
         };
@@ -403,26 +453,26 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
         if (duration > 0) {
           ctx.globalAlpha = 0.4;
           ctx.fillStyle = color;
-          ctx.fillRect(x + 10, tailY, NOTE_WIDTH - 20, headY - tailY);
+          ctx.fillRect(x + 10, tailY, noteWidth - 20, headY - tailY);
           ctx.globalAlpha = 0.8;
           ctx.fillStyle = '#ffffff';
-          ctx.fillRect(x + NOTE_WIDTH/2 - 2, tailY, 4, headY - tailY);
+          ctx.fillRect(x + noteWidth/2 - 2, tailY, 4, headY - tailY);
           ctx.globalAlpha = 1.0;
           ctx.fillStyle = color;
-          ctx.fillRect(x + 10, tailY - 5, NOTE_WIDTH - 20, 10);
+          ctx.fillRect(x + 10, tailY - 5, noteWidth - 20, 10);
         }
 
         if (!note.isHolding) {
-          ctx.shadowBlur = settings.vfxIntensity === 'off' ? 0 : 15;
+          ctx.shadowBlur = glow(15);
           ctx.shadowColor = color;
           ctx.fillStyle = color;
           drawNoteHead(x, headY);
           ctx.shadowBlur = 0;
         } else {
-          ctx.shadowBlur = settings.vfxIntensity === 'off' ? 0 : 20;
+          ctx.shadowBlur = glow(20);
           ctx.shadowColor = '#ffffff';
           ctx.fillStyle = '#ffffff';
-          ctx.fillRect(x, hitLineY - 10, NOTE_WIDTH, 20);
+          ctx.fillRect(x, hitLineY - 10, noteWidth, 20);
           ctx.shadowBlur = 0;
         }
       }
@@ -441,13 +491,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
   };
 
   return (
-    <div className="relative w-full h-screen flex justify-center items-center bg-[#050508]">
+    <div className="fixed inset-0 bg-[#050508] select-none">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[#1a1a2e] via-[#050508] to-black opacity-80 pointer-events-none"></div>
       
-      <canvas 
-        ref={canvasRef} 
-        className="w-full h-full max-w-2xl relative z-10"
-      />
+      <div
+        ref={touchLayerRef}
+        onPointerDown={handlePointerDown}
+        className="absolute inset-0 z-10 flex justify-center touch-none"
+      >
+        <canvas 
+          ref={canvasRef} 
+          className="w-full h-full max-w-2xl"
+        />
+      </div>
 
       {isPaused && (
         <PauseMenu 
@@ -465,6 +521,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ level, settings, onGameO
         level={level}
         settings={settings}
         isPaused={isPaused}
+        isTouch={isTouch}
         onPause={togglePause}
       />
     </div>

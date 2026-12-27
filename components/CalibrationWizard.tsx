@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from './Button';
+import { useTouchScreen } from './useTouchScreen';
 import { audioService } from '../services/audioService';
 
 interface CalibrationWizardProps {
@@ -58,6 +59,7 @@ export const CalibrationWizard: React.FC<CalibrationWizardProps> = ({ offset: in
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const isTouch = useTouchScreen();
   const firstBeatRef = useRef(Infinity); // Audio clock, seconds
   const pressesRef = useRef<Press[]>([]);
   const revealedLoopRef = useRef(-1);
@@ -298,13 +300,14 @@ export const CalibrationWizard: React.FC<CalibrationWizardProps> = ({ offset: in
         event.preventDefault();
         onCancel();
       }}
-      className="m-auto w-full max-w-2xl max-h-screen overflow-y-auto border border-[#00f3ff]/40 bg-[#0a0a12] text-white p-6 backdrop:bg-black/80"
+      className="m-auto w-full max-w-2xl max-h-dvh overflow-y-auto border border-[#00f3ff]/40 bg-[#0a0a12] text-white p-4 sm:p-6 backdrop:bg-black/80"
     >
       <h2 id="calibration-title" ref={headingRef} tabIndex={-1} className="text-2xl font-bold tracking-wider mb-2 focus:outline-none">
         Offset Calibration
       </h2>
       <p className="text-sm text-gray-300 mb-4">
-        Wear the headphones you play with. Tap {keyBindings.map(key => (key === ' ' ? 'SPACE' : key.toUpperCase())).join(', ')} on
+        Wear the headphones you play with. Tap{' '}
+        {isTouch ? 'the box below' : keyBindings.map(key => (key === ' ' ? 'SPACE' : key.toUpperCase())).join(', ')} on
         each beat you hear. The note hides while you tap, and white lines show where your taps landed.
       </p>
 
@@ -314,8 +317,8 @@ export const CalibrationWizard: React.FC<CalibrationWizardProps> = ({ offset: in
           onPointerDown={press}
           role="img"
           aria-label="Falling note and tap marks. The result is given as text below."
-          style={{ width: WIDTH, height: HEIGHT }}
-          className="border border-gray-800 touch-none"
+          style={{ height: `min(${HEIGHT}px, 75vh)`, aspectRatio: WIDTH / HEIGHT }}
+          className="max-w-full border border-gray-800 touch-none"
         />
         <div className="flex-1 min-w-[14rem] flex flex-col justify-center items-center font-mono">
           <div className="text-sm text-gray-400">Audio Offset</div>
